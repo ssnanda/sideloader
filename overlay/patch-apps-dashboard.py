@@ -84,6 +84,14 @@ s = insert_scoped(
     'if path == "/api/device/apps":',
     'protected read-only inventory GET')
 
+# Migrate the original inventory response in persistent checkouts. The route
+# already exists there, so insert_scoped() intentionally leaves its body alone.
+# Without this explicit replacement, a rebuilt UI receives no app_ids array.
+legacy_inventory_response = 'return self.send(200, {"apps": device_app_inventory.inventory(udid)})'
+detailed_inventory_response = 'return self.send(200, device_app_inventory.inventory(udid, include_app_ids=True))'
+if legacy_inventory_response in s:
+    s = s.replace(legacy_inventory_response, detailed_inventory_response, 1)
+
 if marker not in h:
     step3_start = h.find('${renderSetupStep(3, "Add an IPA"')
     step4_start = h.find('${renderSetupStep(4, "Install on iPhone"', step3_start)

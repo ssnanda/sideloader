@@ -127,6 +127,22 @@ class DashboardPatchTests(unittest.TestCase):
             self.assertEqual(server,(p/'server.py').read_text())
             self.assertEqual(ui,(p/'index.html').read_text())
 
+    def test_repeat_build_migrates_inventory_route_to_return_app_ids(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p=self.setup(tmp)
+            first=self.run_patch(tmp)
+            self.assertEqual(first.returncode,0,first.stderr+first.stdout)
+            server=(p/'server.py').read_text()
+            detailed='return self.send(200, device_app_inventory.inventory(udid, include_app_ids=True))'
+            legacy='return self.send(200, {"apps": device_app_inventory.inventory(udid)})'
+            self.assertIn(detailed,server)
+            (p/'server.py').write_text(server.replace(detailed,legacy,1))
+            second=self.run_patch(tmp)
+            self.assertEqual(second.returncode,0,second.stderr+second.stdout)
+            migrated=(p/'server.py').read_text()
+            self.assertIn(detailed,migrated)
+            self.assertNotIn(legacy,migrated)
+
     def test_wizard_closing_with_extra_whitespace(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = self.setup(tmp)
