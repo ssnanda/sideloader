@@ -105,15 +105,24 @@
 .sl-app-filter input{width:18px;height:18px;accent-color:var(--blue);}
 
 /* Offline iPhone diagnosis (slDeviceProblemCard) */
-.sl-device-problem{margin:8px 0 4px;padding:10px 14px;border-radius:12px;border:1px solid var(--orange);background:color-mix(in srgb,var(--orange) 8%,transparent);font-size:14px}
+.sl-device-problem{margin:8px 0 4px;padding:14px;border-radius:12px;border:1px solid var(--orange);background:color-mix(in srgb,var(--orange) 8%,transparent);font-size:14px}
 .sl-device-problem.error{border-color:var(--red);background:color-mix(in srgb,var(--red) 8%,transparent)}
-.sl-device-problem b{display:block;color:var(--orange)}
-.sl-device-problem.error b{color:var(--red)}
-.sl-device-problem ol{margin:6px 0 0;padding-left:20px}
-.sl-device-problem li{margin:2px 0}
+.sl-device-problem-heading{display:grid;gap:3px}
+.sl-device-problem-heading>span{width:max-content;padding:3px 7px;border-radius:999px;background:var(--orange);color:#fff;font-size:11px;font-weight:750;letter-spacing:.04em;text-transform:uppercase}
+.sl-device-problem.error .sl-device-problem-heading>span{background:var(--red)}
+.sl-device-problem-heading b{color:var(--label);font-size:15px;line-height:1.35}
+.sl-device-recovery{margin-top:12px}
+.sl-device-recovery>strong,.sl-device-command-intro>strong{display:block;color:var(--label)}
+.sl-device-problem ol{margin:6px 0 0;padding-left:22px}
+.sl-device-problem li{margin:4px 0;line-height:1.4}
 .sl-device-problem small{display:block;margin-top:6px;color:var(--label-2)}
 .sl-device-command{margin-top:10px;padding-top:10px;border-top:1px solid color-mix(in srgb,var(--red) 25%,transparent)}
-.sl-device-command>span{display:block;margin-bottom:7px}
-.sl-device-command>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sl-device-command-intro>span{display:block;margin-top:3px;color:var(--label-2);line-height:1.4}
+.sl-device-command-list{display:grid;gap:8px;margin-top:10px}
+.sl-device-command-row{display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:start}
+.sl-device-command-number{display:grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--cell);border:1px solid var(--sep);font-size:12px;font-weight:700}
+.sl-device-command-body>strong{display:block;margin:2px 0 5px;color:var(--label)}
+.sl-device-command-body>div{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .sl-device-command code{flex:0 1 auto;padding:8px 10px;border:1px solid var(--sep);border-radius:8px;background:var(--cell);font-size:13px;user-select:all}
 .sl-device-command .cap{min-height:34px;padding:6px 10px}
+@media(max-width:560px){.sl-device-command-body>div{align-items:stretch}.sl-device-command code{flex:1 1 100%;overflow-x:auto}.sl-device-command .cap{width:max-content}}

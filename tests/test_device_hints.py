@@ -24,14 +24,16 @@ class DeviceHintTests(unittest.TestCase):
     def test_messages_are_specific(self):
         for code in ("usbmuxd_dropped", "usbmuxd_dropped_likely", "not_on_network", "host_status_unavailable"):
             self.assertIn(f'"code": "{code}"', PATCH)
-        self.assertIn('"command": "sudo killall -9 usbmuxd"', PATCH)
+        self.assertIn('"command": "pgrep -x usbmuxd"', PATCH)
+        self.assertIn('"command": "sudo pkill -9 -x usbmuxd"', PATCH)
         self.assertIn('"ERROR" : "WARNING"', PATCH)
 
     def test_terminal_command_is_separate_and_copyable(self):
         ui = (ROOT / "overlay" / "apps-dashboard-ui.js").read_text()
         wire = (ROOT / "overlay" / "apps-dashboard-wire.js").read_text()
         self.assertIn('data-copy-device-command=', ui)
-        self.assertIn('run this in Terminal on the Mac', ui)
+        self.assertIn('run each command separately', ui)
+        self.assertIn('sl-device-command-number', ui)
         self.assertIn('navigator.clipboard.writeText(command)', wire)
         self.assertIn('button.textContent = "Copied"', wire)
 

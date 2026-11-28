@@ -33,6 +33,14 @@ _SL_FIX_STEPS = [
     "On the Mac, open Finder and select {{name}} in the sidebar.",
     "If it is still offline, connect {{name}} to the Mac by cable once, then unplug it.",
 ]
+_SL_USBMUXD_COMMANDS = [
+    {{"label": "Find the service", "command": "pgrep -x usbmuxd",
+      "hint": "This prints the PID only when the process name is exactly usbmuxd."}},
+    {{"label": "Restart the service", "command": "sudo pkill -9 -x usbmuxd",
+      "hint": "The exact-name match avoids killing similarly named processes. macOS restarts usbmuxd."}},
+    {{"label": "Confirm it restarted", "command": "pgrep -x usbmuxd",
+      "hint": "Run after a few seconds. A PID confirms that macOS started a new process."}},
+]
 
 
 def _sl_host_status():
@@ -59,14 +67,14 @@ def _sl_device_problem(device, status, candidates=1):
         return {{"level": "error", "code": "usbmuxd_dropped",
                  "title": f"{{name}} is on the Mac's Wi-Fi, but macOS is no longer sharing it with "
                           "SideLoader. Renewals and installs are paused.",
-                 "steps": steps, "command": "sudo killall -9 usbmuxd"}}
+                 "steps": steps, "commands": _SL_USBMUXD_COMMANDS}}
     mapped = {{u.lower() for u in status.get("mapped") or []}}
     if int(status.get("unmatched_announced") or 0) and udid not in mapped:
         return {{"level": "warning", "code": "usbmuxd_dropped_likely",
                  "title": f"{{name}} is offline to SideLoader, but an iPhone macOS isn't listing is on this "
                           f"Wi-Fi ({{'probably' if candidates <= 1 else 'possibly'}} {{name}}). "
                           "Renewals wait until it is listed again.",
-                 "steps": steps, "command": "sudo killall -9 usbmuxd"}}
+                 "steps": steps, "commands": _SL_USBMUXD_COMMANDS}}
     return {{"level": "warning", "code": "not_on_network",
              "title": f"{{name}} is not on the Mac's Wi-Fi (or Wi-Fi sync is off). Renewals wait until it is back.",
              "steps": [f"Join {{name}} to the same Wi-Fi as the Mac and unlock it.",

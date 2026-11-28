@@ -71,7 +71,7 @@
         input.remove();
       }
       button.textContent = "Copied";
-      setTimeout(() => { if (button.isConnected) button.textContent = "Copy command"; }, 2000);
+      setTimeout(() => { if (button.isConnected) button.textContent = "Copy"; }, 2000);
     } catch (_) {
       toast("Could not copy automatically. Select the command and copy it.");
     }

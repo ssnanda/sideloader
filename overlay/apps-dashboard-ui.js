@@ -413,12 +413,18 @@ function slDeviceProblemCard(device, rawError) {
   const problem = device && device.problem;
   if (!problem) return rawError ? `<div class="foot" style="color:var(--red)">${esc(rawError)}</div>` : "";
   const error = problem.level === "error";
+  const commands = problem.commands || (problem.command ? [{label:"Restart the service", command:problem.command}] : []);
   return `<div class="sl-device-problem ${error ? "error" : "warning"}" role="alert">
-    <b>${error ? "ERROR" : "WARNING"}: ${esc(problem.title)}</b>
-    <ol>${(problem.steps || []).map(step => `<li>${esc(step)}</li>`).join("")}</ol>
-    ${problem.command ? `<div class="sl-device-command">
-      <span>If it is still offline, run this in Terminal on the Mac. Enter your Mac password if asked; Terminal will not show it as you type. macOS restarts the service automatically.</span>
-      <div><code>${esc(problem.command)}</code><button type="button" class="cap" data-copy-device-command="${esc(problem.command)}">Copy command</button></div>
+    <div class="sl-device-problem-heading"><span>${error ? "Device offline" : "Check iPhone"}</span><b>${esc(problem.title)}</b></div>
+    <div class="sl-device-recovery"><strong>Try these first</strong>
+      <ol>${(problem.steps || []).map(step => `<li>${esc(step)}</li>`).join("")}</ol>
+    </div>
+    ${commands.length ? `<div class="sl-device-command">
+      <div class="sl-device-command-intro"><strong>Still offline? Restart the Mac device service</strong><span>Open Terminal on the Mac and run each command separately. The restart command asks for your Mac password; Terminal does not show it while you type.</span></div>
+      <div class="sl-device-command-list">${commands.map((item, index) => `<div class="sl-device-command-row">
+        <span class="sl-device-command-number">${index + 1}</span>
+        <div class="sl-device-command-body"><strong>${esc(item.label || "Terminal command")}</strong><div><code>${esc(item.command)}</code><button type="button" class="cap" data-copy-device-command="${esc(item.command)}">Copy</button></div>${item.hint ? `<small>${esc(item.hint)}</small>` : ""}</div>
+      </div>`).join("")}</div>
     </div>` : ""}
     ${rawError ? `<small>Details: ${esc(rawError)}</small>` : ""}
   </div>`;
