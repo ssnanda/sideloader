@@ -68,8 +68,8 @@ def parse_apps(data):
     return sorted(found.values(), key=lambda x: (x['name'].lower(), x['bundle_id']))
 
 
-def _profile_expiries(udid, network=False):
-    """Return installed bundle ID -> provisioning expiry without Apple login."""
+def _profile_details(udid, network=False):
+    """Return observed provisioning App IDs and expiries without Apple login."""
     found = {}
     with tempfile.TemporaryDirectory(prefix='sideloader-profiles-') as folder:
         args = ['ideviceprovision', '-u', udid]
@@ -77,7 +77,7 @@ def _profile_expiries(udid, network=False):
             args.append('-n')
         response = _exec(args + ['copy', folder], timeout=90)
         if response.returncode:
-            return found
+            return []
         for path in Path(folder).glob('*.mobileprovision'):
             decoded = _exec(['openssl', 'smime', '-verify', '-noverify', '-inform', 'DER',
                              '-in', str(path)])
@@ -93,11 +93,14 @@ def _profile_expiries(udid, network=False):
                 continue
             installed_bundle = app_id.split('.', 1)[1]
             timestamp = int(expiry.replace(tzinfo=expiry.tzinfo or datetime.timezone.utc).timestamp())
-            found[installed_bundle] = max(timestamp, found.get(installed_bundle, 0))
-    return found
+            previous = found.get(app_id)
+            if not previous or timestamp > previous['expiry']:
+                found[app_id] = {'app_id': app_id, 'bundle_id': installed_bundle,
+                                    'expiry': timestamp}
+    return sorted(found.values(), key=lambda item: item['app_id'].lower())
 
 
-def inventory(udid):
+def inventory(udid, include_app_ids=False):
     """A read-only query; no signing or Apple login. Raises on offline/error."""
     if not isinstance(udid, str) or not UDID.fullmatch(udid):
         raise ValueError('invalid device identifier')
@@ -112,13 +115,14 @@ def inventory(udid):
             if response.returncode == 0:
                 apps = parse_apps(response.stdout)
                 try:
-                    expiries = _profile_expiries(udid, network)
+                    app_ids = _profile_details(udid, network)
                 except (OSError, subprocess.TimeoutExpired):
-                    expiries = {}
+                    app_ids = []
+                expiries = {item['bundle_id']: item['expiry'] for item in app_ids}
                 for app in apps:
                     if app['bundle_id'] in expiries:
                         app['signing_expiry'] = expiries[app['bundle_id']]
-                return apps
+                return {'apps': apps, 'app_ids': app_ids} if include_app_ids else apps
             last = response.stderr.decode('utf-8', 'replace')[:250] or last
         except (OSError, subprocess.TimeoutExpired, plistlib.InvalidFileException,
                 ValueError, RuntimeError) as err:

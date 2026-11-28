@@ -42,6 +42,7 @@
   on("sideloader-app-device", "onchange", e => {
     deviceAppTarget = e.target.value;
     deviceAppRows = [];
+    deviceAppIds = [];
     deviceAppScannedFor = null;
     deviceAppSelected = new Set();
     deviceAppError = "";

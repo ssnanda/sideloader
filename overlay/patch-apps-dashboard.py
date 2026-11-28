@@ -77,7 +77,7 @@ s = insert_scoped(
                 if not udid:
                     return self.error(400, "Select a registered iPhone")
                 try:
-                    return self.send(200, {"apps": device_app_inventory.inventory(udid)})
+                    return self.send(200, device_app_inventory.inventory(udid, include_app_ids=True))
                 except (RuntimeError, ValueError) as e:
                     return self.error(409, str(e))
 ''',

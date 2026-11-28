@@ -29,7 +29,20 @@
 .sl-app-toolbar .cap {min-height:35px;}
 .sl-app-help {margin:8px 1px!important;}
 .sl-app-count {font-size:12px; color:var(--label-2); margin:10px 3px;}
-.sl-app-id-summary {font-size:12px; font-weight:700; color:var(--label); margin:2px 3px 9px;}
+.sl-app-ids{margin:2px 0 14px;border:1px solid var(--sep);border-radius:14px;background:var(--cell);overflow:hidden}
+.sl-app-id-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-bottom:1px solid var(--sep)}
+.sl-app-id-metrics>span{display:flex;flex-direction:column;gap:2px;padding:12px 14px;border-right:1px solid var(--sep)}
+.sl-app-id-metrics>span:last-child{border-right:0}
+.sl-app-id-metrics strong{font-size:19px;line-height:1.2}
+.sl-app-id-metrics small,.sl-app-id-heading small,.sl-app-id-row small{color:var(--label-2)}
+.sl-app-id-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 14px;border-bottom:1px solid var(--sep)}
+.sl-app-id-list{display:grid}
+.sl-app-id-row{display:grid;grid-template-columns:minmax(220px,2fr) minmax(100px,1fr) auto auto;align-items:center;gap:10px;padding:9px 14px;border-bottom:1px solid var(--sep);font-size:12px}
+.sl-app-id-row:last-child{border-bottom:0}
+.sl-app-id-row code{overflow-wrap:anywhere;user-select:all}
+.sl-app-id-row strong{white-space:nowrap}
+.sl-app-id-row small{white-space:nowrap}
+.sl-app-id-empty{padding:12px 14px;color:var(--label-2);font-size:12px}
 .sl-installed-title {display:flex;align-items:center;gap:9px;margin:20px 2px 8px;font-size:18px;}
 .sl-installed-title span {font-size:12px;color:var(--label-2);background:var(--fill);border-radius:999px;padding:3px 8px;}
 .sl-empty-installed {padding:24px 14px;color:var(--label-2);border:1px dashed var(--sep);border-radius:12px;}
@@ -78,6 +91,11 @@
   .sl-app-entry>.cap {font-size:12px; padding:7px 8px;}
   .sl-compact-versions {font-size:11px;}
   .sl-add-apps {grid-template-columns:1fr;}
+  .sl-app-id-metrics{grid-template-columns:1fr}
+  .sl-app-id-metrics>span{border-right:0;border-bottom:1px solid var(--sep)}
+  .sl-app-id-metrics>span:last-child{border-bottom:0}
+  .sl-app-id-heading{align-items:flex-start;flex-direction:column}
+  .sl-app-id-row{grid-template-columns:1fr 1fr}
   .sl-installed-main{gap:8px;}
   .sl-installed-main b,.sl-signing-days {font-size:18px;}
   .setup-step[data-step="1"]:not([open]) .step-caption small,

@@ -247,9 +247,11 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('${days}d ${hours}h remaining', ui)
         self.assertIn('function signingExpiryText(target, scannedExpiry=0)', ui)
         self.assertIn('Expires ${new Date(expiry * 1000).toLocaleString', ui)
-        self.assertIn('function sideLoaderAppIdSummary(rows)', ui)
-        self.assertIn('Apple remaining/pending unavailable', ui)
-        self.assertIn('esc(sideLoaderAppIdSummary(rows))', ui)
+        self.assertIn('function sideLoaderAppIdPanel(rows)', ui)
+        self.assertIn('Expiring within 6 days', ui)
+        self.assertIn('Next expiration', ui)
+        self.assertIn('Apple account quota unavailable', ui)
+        self.assertIn('sideLoaderAppIdPanel(rows)', ui)
 
     def test_resign_all_starts_background_job_without_confirmation(self):
         ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()

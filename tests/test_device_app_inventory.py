@@ -41,12 +41,22 @@ class DeviceAppInventoryTests(unittest.TestCase):
         def runner(args,timeout=30):
             calls.append(args)
             return subprocess.CompletedProcess(args,0,stdout=data,stderr=b'')
-        with patch.object(lib,'_exec',side_effect=runner),patch.object(lib,'_profile_expiries',return_value={BUNDLE:1893456000}):
+        profiles=[{'app_id':'TEAM123456.'+BUNDLE,'bundle_id':BUNDLE,'expiry':1893456000}]
+        with patch.object(lib,'_exec',side_effect=runner),patch.object(lib,'_profile_details',return_value=profiles):
             apps=lib.inventory(UDID)
         self.assertEqual(apps[0]['bundle_id'],BUNDLE)
         self.assertEqual(apps[0]['signing_expiry'],1893456000)
         self.assertEqual(calls[0][:3],['ideviceinstaller','-u',UDID])
         self.assertNotIn('AltServer',str(calls))
+
+    def test_detailed_inventory_exposes_observed_app_ids(self):
+        data=plistlib.dumps([{'CFBundleIdentifier':BUNDLE}])
+        response=subprocess.CompletedProcess([],0,stdout=data,stderr=b'')
+        profiles=[{'app_id':'TEAM123456.'+BUNDLE,'bundle_id':BUNDLE,'expiry':1893456000}]
+        with patch.object(lib,'_exec',return_value=response),patch.object(lib,'_profile_details',return_value=profiles):
+            result=lib.inventory(UDID,include_app_ids=True)
+        self.assertEqual(result['apps'][0]['signing_expiry'],1893456000)
+        self.assertEqual(result['app_ids'],profiles)
 
     def test_explicit_uninstall_only_for_current_inventory(self):
         class FakeApp:

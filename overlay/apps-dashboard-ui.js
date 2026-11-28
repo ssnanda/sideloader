@@ -1,6 +1,6 @@
 /* SideLoader unified iPhone Apps step v1 */
 let deviceAppTarget = null;
-let deviceAppRows = [], deviceAppSelected = new Set(), deviceAppScannedFor = null;
+let deviceAppRows = [], deviceAppIds = [], deviceAppSelected = new Set(), deviceAppScannedFor = null;
 let deviceAppBusy = false, deviceAppError = "";
 let appAddOpen = location.hash === "#apps-add";
 let sourceCatalog = [], sourceCatalogError = "", sourceCatalogBusy = false;
@@ -153,12 +153,38 @@ function slVersionRelease(version, date) {
   return parts.join(" · ");
 }
 
-function sideLoaderAppIdSummary(rows) {
-  const tracked = rows.reduce((count, row) => {
-    const app = row.managed || row.relatedManaged;
-    return count + (row.scanReported && app ? 1 + (Number(app.info?.extension_count) || 0) : 0);
-  }, 0);
-  return `App IDs: ${tracked} in use (SideLoader-observed) · Apple remaining/pending unavailable`;
+function sideLoaderObservedAppIds(rows) {
+  const apps = rows.map(row => row.managed || row.relatedManaged).filter(Boolean);
+  return deviceAppIds.filter(profile => {
+    return apps.some(app => profile.bundle_id === app.bundle_id ||
+      deviceBundleMatches(profile.bundle_id, app.bundle_id) ||
+      profile.bundle_id.startsWith(app.bundle_id + "."));
+  }).map(profile => ({...profile, app:apps.find(app => profile.bundle_id === app.bundle_id ||
+    deviceBundleMatches(profile.bundle_id, app.bundle_id) ||
+    profile.bundle_id.startsWith(app.bundle_id + "."))}));
+}
+
+function sideLoaderAppIdPanel(rows) {
+  const profiles = sideLoaderObservedAppIds(rows);
+  const renewalWindow = 6 * 86400;
+  const expiring = profiles.filter(profile => profile.expiry - S.now <= renewalWindow);
+  const next = profiles.reduce((value, profile) => !value || profile.expiry < value ? profile.expiry : value, 0);
+  const nextText = next ? new Date(next * 1000).toLocaleString([], {
+    month:"short", day:"numeric", hour:"numeric", minute:"2-digit"
+  }) : "Unavailable";
+  return `<section class="sl-app-ids" aria-label="Observed Apple App IDs">
+    <div class="sl-app-id-metrics">
+      <span><strong>${profiles.length}</strong><small>IDs used</small></span>
+      <span><strong>${expiring.length}</strong><small>Expiring within 6 days</small></span>
+      <span><strong>${esc(nextText)}</strong><small>Next expiration</small></span>
+    </div>
+    <div class="sl-app-id-heading"><b>App IDs on this iPhone</b><small>SideLoader-observed · Apple account quota unavailable</small></div>
+    <div class="sl-app-id-list">${profiles.map(profile => {
+      const remaining = signingDaysLeft(null, profile.expiry);
+      const expiry = signingExpiryText(null, profile.expiry);
+      return `<div class="sl-app-id-row"><code>${esc(profile.app_id)}</code><span>${esc(profile.app?.name || profile.bundle_id)}</span><strong>${esc(remaining)}</strong><small>${esc(expiry)}</small></div>`;
+    }).join("") || '<div class="sl-app-id-empty">No matching provisioning App IDs were reported by this iPhone.</div>'}</div>
+  </section>`;
 }
 
 function importedIpaRemoveButton(app) {
@@ -319,7 +345,7 @@ function deviceAppsManager() {
     ${sourceCatalogError?`<div class="foot" style="color:var(--red)">Update check: ${esc(sourceCatalogError)}</div>`:""}
     ${scanned && sourceCatalogLoaded && availableUpdates.length ? `<div class="sl-update-summary">${availableUpdates.length} update${availableUpdates.length===1?"":"s"} available from saved sources</div>` : ""}
     <div class="sl-installed-title"><b>Installed apps</b>${scanned?`<span>${rows.length}</span>`:""}</div>
-    ${scanned ? `<div class="sl-app-id-summary">${esc(sideLoaderAppIdSummary(rows))}</div>` : ""}
+    ${scanned ? sideLoaderAppIdPanel(rows) : ""}
     ${!scanned?'<div class="sl-empty-installed">Scan this iPhone to show installed apps and signing time remaining.</div>':""}
     <div class="list sl-app-list">${rows.map(row=>{
       const canResign = Boolean(row.managed || row.sourceMatch);
@@ -356,11 +382,13 @@ async function scanDeviceApps(udid) {
   try {
     const r = await api("/api/device/apps?device=" + encodeURIComponent(udid));
     deviceAppRows = r.apps || [];
+    deviceAppIds = r.app_ids || [];
     deviceAppScannedFor = udid;
     deviceAppTarget = udid;
     deviceAppSelected = new Set(deviceAppRows.map(row => row.bundle_id));
   } catch (e) {
     deviceAppRows = [];
+    deviceAppIds = [];
     deviceAppScannedFor = null;
     deviceAppError = e.message || "Cannot scan installed apps";
   } finally {
