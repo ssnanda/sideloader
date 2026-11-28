@@ -53,6 +53,28 @@
     render();
   });
   on("sideloader-import-ipa", "onclick", () => root.querySelector("#file")?.click());
+  root.querySelectorAll("[data-copy-device-command]").forEach(button => button.onclick = async () => {
+    const command = button.dataset.copyDeviceCommand;
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(command);
+      } else {
+        const input = document.createElement("textarea");
+        input.value = command;
+        input.setAttribute("readonly", "");
+        input.style.position = "fixed";
+        input.style.opacity = "0";
+        document.body.appendChild(input);
+        input.select();
+        if (!document.execCommand("copy")) throw new Error("copy unavailable");
+        input.remove();
+      }
+      button.textContent = "Copied";
+      setTimeout(() => { if (button.isConnected) button.textContent = "Copy command"; }, 2000);
+    } catch (_) {
+      toast("Could not copy automatically. Select the command and copy it.");
+    }
+  });
   root.querySelectorAll("[data-source-app]").forEach(button => button.onclick = () => {
     const selected = sourceCatalog.find(app => app.bundleIdentifier === button.dataset.sourceApp);
     if (selected) importSourceApp(selected);

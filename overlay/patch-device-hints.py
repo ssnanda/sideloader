@@ -30,9 +30,8 @@ import json as _sl_json
 _SL_HOST_STATUS = config.DATA / "host-devices.json"
 _SL_FIX_STEPS = [
     "Unlock {{name}} and keep it awake for 30 seconds.",
-    "On the Mac, click {{name}} in Finder's sidebar.",
-    "Still offline: plug {{name}} into the Mac by cable once, then unplug.",
-    "Still offline: on the Mac run  sudo killall -9 usbmuxd  (macOS restarts it).",
+    "On the Mac, open Finder and select {{name}} in the sidebar.",
+    "If it is still offline, connect {{name}} to the Mac by cable once, then unplug it.",
 ]
 
 
@@ -58,16 +57,16 @@ def _sl_device_problem(device, status, candidates=1):
     steps = [step.format(name=name) for step in _SL_FIX_STEPS]
     if udid in {{u.lower() for u in status.get("dropped") or []}}:
         return {{"level": "error", "code": "usbmuxd_dropped",
-                 "title": f"{{name}} is on the Mac's Wi-Fi, but macOS stopped listing it to SideLoader. "
-                          "No renewals or installs can run.",
-                 "steps": steps}}
+                 "title": f"{{name}} is on the Mac's Wi-Fi, but macOS is no longer sharing it with "
+                          "SideLoader. Renewals and installs are paused.",
+                 "steps": steps, "command": "sudo killall -9 usbmuxd"}}
     mapped = {{u.lower() for u in status.get("mapped") or []}}
     if int(status.get("unmatched_announced") or 0) and udid not in mapped:
         return {{"level": "warning", "code": "usbmuxd_dropped_likely",
                  "title": f"{{name}} is offline to SideLoader, but an iPhone macOS isn't listing is on this "
                           f"Wi-Fi ({{'probably' if candidates <= 1 else 'possibly'}} {{name}}). "
                           "Renewals wait until it is listed again.",
-                 "steps": steps}}
+                 "steps": steps, "command": "sudo killall -9 usbmuxd"}}
     return {{"level": "warning", "code": "not_on_network",
              "title": f"{{name}} is not on the Mac's Wi-Fi (or Wi-Fi sync is off). Renewals wait until it is back.",
              "steps": [f"Join {{name}} to the same Wi-Fi as the Mac and unlock it.",

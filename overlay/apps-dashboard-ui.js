@@ -388,6 +388,10 @@ function slDeviceProblemCard(device, rawError) {
   return `<div class="sl-device-problem ${error ? "error" : "warning"}" role="alert">
     <b>${error ? "ERROR" : "WARNING"}: ${esc(problem.title)}</b>
     <ol>${(problem.steps || []).map(step => `<li>${esc(step)}</li>`).join("")}</ol>
+    ${problem.command ? `<div class="sl-device-command">
+      <span>If it is still offline, run this in Terminal on the Mac. Enter your Mac password if asked; Terminal will not show it as you type. macOS restarts the service automatically.</span>
+      <div><code>${esc(problem.command)}</code><button type="button" class="cap" data-copy-device-command="${esc(problem.command)}">Copy command</button></div>
+    </div>` : ""}
     ${rawError ? `<small>Details: ${esc(rawError)}</small>` : ""}
   </div>`;
 }
