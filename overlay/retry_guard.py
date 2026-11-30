@@ -161,8 +161,10 @@ def failed(output, rc=1, token=None):
     with _mutex():
         old = _read()
         if not old:
-            # Legacy runs started before the new reservation was deployed.
-            old = {"account": _identity(), "since": int(time.time())}
+            # Nothing is reserved: either a verified success already released
+            # it, or the failure came from post-install housekeeping. A job
+            # exit code after release must never create a new pause.
+            return status()
         if old.get("account") != _identity():
             return status()
         if old.get("phase") == "running" and not _owns(old, token):
@@ -173,6 +175,13 @@ def failed(output, rc=1, token=None):
         if old.get("blocked") and old.get("phase") != "running":
             if old.get("code") != "install_failed" or code == "install_failed":
                 return status()
+        if code == "timeout":
+            # A timeout is a connection/AltServer hang, not an Apple auth
+            # rejection, and the app is often installed anyway. Release the
+            # reservation instead of pausing; Apple errors above still pause.
+            FILE.unlink(missing_ok=True)
+            return {"blocked": False, "code": code, "reason": reason,
+                    "message": message, "action": "Check the device connection; signing was not paused."}
         _write({"account": _identity(), "blocked": True, "phase": "failed",
                 "code": code, "reason": reason, "message": message,
                 "action": action, "since": old.get("since", int(time.time()))})

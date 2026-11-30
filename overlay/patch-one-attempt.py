@@ -140,6 +140,16 @@ source = source.replace(
     'log "STAGE 3/4: Asking AltServer to sign and reinstall the refreshed app. One 2FA code may be required."',
     1)
 
+# Housekeeping after a verified install (profile pruning, sibling checks,
+# account status) runs under `set -euo pipefail`. A nonzero exit there used to
+# fail the whole job after "OK", and the job runner then recorded a signing
+# failure. The install is already verified, so these steps are best-effort.
+replace('  prune_profiles\n  heal_siblings\n  exit 0\n',
+        '  prune_profiles || log "WARNING: profile pruning failed after a verified install"\n'
+        '  heal_siblings || log "WARNING: sibling profile check failed after a verified install"\n'
+        '  exit 0\n',
+        "best-effort housekeeping after verified install")
+
 if source.count(SUCCESS) != 1:
     sys.exit(f"Single-attempt patch: success call appears {source.count(SUCCESS)} times; refusing to write")
 for line, label in ((TOKENED, 'failure'), ('python3 -m sideloop.retry_guard check', 'safety check')):

@@ -87,9 +87,27 @@ class RetryGuardTests(unittest.TestCase):
         guard.resume()
         self.assertFalse(guard.status()["blocked"])
         token = guard.begin()
-        guard.failed("timed out", 124, token)
+        guard.failed("verification failed", 1, token)
         self.assertTrue(guard.status()["blocked"])
-        self.assertEqual(guard.status()["code"], "timeout")
+
+    def test_timeout_releases_reservation_without_pausing(self):
+        token = guard.begin()
+        result = guard.failed("timed out", 124, token)
+        self.assertFalse(result["blocked"])
+        self.assertEqual(result["code"], "timeout")
+        self.assertFalse(guard.status()["blocked"])
+
+    def test_apple_error_still_wins_over_timeout_text(self):
+        token = guard.begin()
+        guard.failed("Request timed out\nlocked for security reasons (-20209)", 124, token)
+        self.assertEqual(guard.status()["code"], "-20209")
+
+    def test_job_failure_after_verified_success_does_not_pause(self):
+        token = guard.begin()
+        guard.succeeded(token)
+        # PTY job runner reports a nonzero exit from post-install housekeeping.
+        guard.failed("ideviceprovision timed out", 1)
+        self.assertFalse(guard.status()["blocked"])
 
     def test_changing_apple_account_requires_explicit_resume(self):
         token = guard.begin()
