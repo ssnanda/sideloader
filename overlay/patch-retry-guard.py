@@ -145,11 +145,16 @@ n=$(( $(read_fails) + 1 )); echo "$n" > "$FAILS"''',
 index = pkg / "index.html"
 # Older persistent checkouts already contain the warning banner, so the
 # usual one-time insertion anchor is gone. Migrate its condition in place.
+# An automatic renewal runs as jobs.auto and is reported as S.watcher.running,
+# not S.job. While either is signing, the reservation is expected, not a pause.
 old_warning = 'return `${S.signing_guard?.blocked ? `<div class="sect"'
-new_warning = 'return `${S.signing_guard?.blocked && (S.signing_guard.code !== "attempt_in_progress" || !S.job?.running) ? `<div class="sect"'
+job_only_warning = 'return `${S.signing_guard?.blocked && (S.signing_guard.code !== "attempt_in_progress" || !S.job?.running) ? `<div class="sect"'
+new_warning = 'return `${S.signing_guard?.blocked && (S.signing_guard.code !== "attempt_in_progress" || !(S.job?.running || S.watcher?.running)) ? `<div class="sect"'
 source = index.read_text()
-if old_warning in source:
-    index.write_text(source.replace(old_warning, new_warning, 1))
+for legacy in (old_warning, job_only_warning):
+    if legacy in source:
+        source = source.replace(legacy, new_warning, 1)
+index.write_text(source)
 # On a persistent checkout, the banner was installed on an earlier build.
 # It may have since acquired a running-state guard and timeout text. Treat
 # that as an existing installation rather than demanding the original anchor.
@@ -163,7 +168,7 @@ already_has_banner = (
 if not already_has_banner:
     replace(index,
         'return `${settingsView()}${autoCard}${issues.map(',
-        '''return `${S.signing_guard?.blocked && (S.signing_guard.code !== "attempt_in_progress" || !S.job?.running) ? `<div class="sect" style="border:1px solid #c93434;padding:14px;border-radius:12px">
+        '''return `${S.signing_guard?.blocked && (S.signing_guard.code !== "attempt_in_progress" || !(S.job?.running || S.watcher?.running)) ? `<div class="sect" style="border:1px solid #c93434;padding:14px;border-radius:12px">
       <div style="font-weight:700;color:#c93434">Signing paused — no automatic retries</div>
       <p style="margin:8px 0">${esc(S.signing_guard.message || "The previous signing/install attempt failed.")}</p>
       <p style="margin:8px 0">${esc(S.signing_guard.action || "Review Activity and Copy Diagnostics.")}</p>
