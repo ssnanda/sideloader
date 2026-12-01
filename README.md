@@ -127,6 +127,8 @@ Each managed installed-app card also has **Uninstall**. It opens the same explic
 
 **Re-sign all** immediately starts one background server job for every installed managed app assigned to the selected iPhone, without a confirmation screen. Apps are processed sequentially and the job continues if the browser is closed. Each refresh still signs and reinstalls the app bundle because iOS cannot replace an installed app's signature in place. Activity reports AltServer time separately from local post-install verification time, making backend signing/install latency distinguishable from SideLoader checks.
 
+**Reinstall latest** is also the confirmation: after SideLoader verifies that the app is still installed and replaces the saved IPA from its source, it starts the single signing/install job in the background. It does not require a second **Confirm re-sign** click or open Activity during normal progress. Activity opens automatically only when a verification code or failure needs attention. A paused signing safety lock still prevents a new Apple request until the prior failure is reviewed.
+
 The large Sideloop/AltServer version cards are replaced with a short footer-style status strip: SideLoader overlay version and Sideloop source revision on the left, pinned AltServer NG revision, a manual **Check updates** button, and a status indicator on the right. The indicator turns red only when GitHub comparison confirms a newer backend revision. Checking is read-only; it neither downloads signing binaries nor authenticates with Apple. The previous provenance functions are retained unused internally to keep overlay migrations repeat-safe.
 
 

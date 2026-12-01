@@ -82,13 +82,29 @@ replace_once(
     "    if (S.job && S.job.running) watched.add(S.job.id);",
     '''    if (S.job && S.job.running) watched.add(S.job.id);
     if (S.job?.running && S.job.needs_input && S.job.accepts_input &&
-        S.job.kind === "refresh" && (!slFlow || slFlow.mode !== "job")) {
+        S.job.kind === "refresh" && (!slFlow || slFlow.mode !== "job" || !slRailOpen)) {
       slFlow = {mode:"job",jobId:S.job.id,title:S.job.title||"Apple verification"};
       view = "apps"; slRailOpen = true;
       history.replaceState(null,"","#apps");
       lastPage = null;
     }''',
     "automatically show active verification"
+)
+
+# Quiet reinstall jobs stay behind the Apps page unless they fail. A failure
+# opens Activity with its diagnostic result; successful completion stays quiet.
+replace_once(
+    "    if (sheetJob()) await pullJob();",
+    '''    if (sheetJob()) await pullJob();
+    if (S.job && !S.job.running && S.job.kind === "refresh" &&
+        watched.has(S.job.id) && Number(S.job.rc || 0) !== 0 &&
+        (!slFlow || slFlow.jobId !== S.job.id || !slRailOpen)) {
+      slFlow = {mode:"job",jobId:S.job.id,title:S.job.title||"Installation failed"};
+      view = "apps"; slRailOpen = true;
+      history.replaceState(null,"","#apps");
+      lastPage = null;
+    }''',
+    "automatically show signing failure"
 )
 
 # Poll the live job promptly when the trusted-device challenge arrives.

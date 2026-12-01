@@ -28,8 +28,9 @@ async function importSourceApp(item, installed=false, reinstallLatest=false, dev
   sourceCatalogBusy = true;
   render();
   try {
-    // Re-read the saved source on the server to fetch the freshest IPA,
-    // then use the same explicit on-screen signing confirmation.
+    // Re-read the saved source on the server to fetch the freshest IPA.
+    // Reinstall latest is itself the explicit action, so after the guarded
+    // import succeeds it starts the single signing/install job directly.
     const payload = {
       source:item.source_id, bundleIdentifier:item.bundleIdentifier, install_now:false
     };
@@ -46,7 +47,11 @@ async function importSourceApp(item, installed=false, reinstallLatest=false, dev
     await refresh();
     const imported = (S.apps || []).find(app => app.id === r.app_id);
     const chosen = (S.registered || []).find(d => d.udid === (device || deviceAppTarget)) || (S.registered || [])[0];
-    if (imported && chosen) singleAppSigning(imported, chosen.udid, installed || reinstallLatest);
+    if (imported && chosen && reinstallLatest) {
+      await slStartQuietInstall(imported, chosen.udid);
+    } else if (imported && chosen) {
+      singleAppSigning(imported, chosen.udid, installed);
+    }
     else slMessage("IPA imported", item.name + " is now available under Imported IPAs.");
   } catch (e) {
     slMessage(reinstallLatest ? "Reinstall latest failed" : "IPA import failed", e.message);

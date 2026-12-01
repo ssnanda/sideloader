@@ -61,6 +61,8 @@ class ScreenFlowTests(unittest.TestCase):
             self.assertIn("legacy modal intentionally disabled", first)
             self.assertIn("S.job.needs_input", first)
             self.assertIn("expanding Activity rail", first)
+            self.assertIn('watched.has(S.job.id)', first)
+            self.assertIn('S.job.title||"Installation failed"', first)
             result = self.run_patch(root)
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             self.assertEqual(first, index.read_text())
@@ -116,6 +118,9 @@ class ScreenFlowTests(unittest.TestCase):
         self.assertIn('S.job.needs_input && S.job.accepts_input', patch)
         self.assertIn('view = "apps"; slRailOpen = true', patch)
         self.assertIn('slFlow = {mode:"job",jobId:S.job.id', patch)
+        self.assertIn('!slRailOpen', patch)
+        self.assertIn('watched.has(S.job.id)', patch)
+        self.assertIn('Number(S.job.rc || 0) !== 0', patch)
 
     def test_javascript_syntax(self):
         if subprocess.run(["which", "node"], capture_output=True).returncode:

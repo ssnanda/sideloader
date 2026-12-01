@@ -160,6 +160,24 @@ async function slStartBackgroundResignAll(udid){
     poll();
   }catch(e){slFlowBusy=false;slMessage("Re-sign all not started",e.message);}
 }
+async function slStartQuietInstall(app,udid){
+  if(slFlowBusy||S.job?.running||S.watcher?.running||!app||!udid)return;
+  slFlowBusy=true;render();
+  try{
+    if(!(app.targets||[]).some(t=>t.udid===udid)){
+      const devices=[...(app.targets||[]).map(t=>t.udid),udid];
+      await api("/api/app/devices",{json:{app:app.id,devices}});
+      await refresh();
+    }
+    const r=await api("/api/refresh",{json:{app:app.id,device:udid,force:true}});
+    if(!r?.job)throw Error("The server did not create a signing task.");
+    watched.add(r.job);dismissedJob=null;
+    await refresh();
+    slFlowBusy=false;lastPage=null;render();
+    toast("Reinstall latest started. Activity will open only if attention is needed.");
+    poll();
+  }catch(e){slFlowBusy=false;slMessage("Reinstall latest not started",e.message);}
+}
 async function slAcceptInstall(){
   if(slFlowBusy||slFlow?.mode!=="confirm")return;
   const data={app:slFlow.appId,device:slFlow.udid,force:true};

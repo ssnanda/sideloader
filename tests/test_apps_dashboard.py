@@ -283,6 +283,19 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('row.signing_expiry', ui)
         self.assertIn('class="sl-installed-main"', ui)
 
+    def test_reinstall_latest_starts_without_second_confirmation(self):
+        ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
+        flow=(ROOT/'overlay'/'screen-flow-ui.js').read_text()
+        self.assertIn('if (imported && chosen && reinstallLatest)', ui)
+        self.assertIn('await slStartQuietInstall(imported, chosen.udid)', ui)
+        self.assertIn('async function slStartQuietInstall(app,udid)', flow)
+        quiet = flow[flow.index('async function slStartQuietInstall'):flow.index('async function slAcceptInstall')]
+        self.assertIn('api("/api/refresh",{json:{app:app.id,device:udid,force:true}})', quiet)
+        self.assertNotIn('slScreen("job"', quiet)
+        self.assertIn('Activity will open only if attention is needed', quiet)
+        reinstall = ui[ui.index('async function importSourceApp'):ui.index('// Not every sideloaded app')]
+        self.assertNotIn('singleAppSigning(imported, chosen.udid, installed || reinstallLatest)', reinstall)
+
     def test_installed_app_can_resign_from_exact_matching_source(self):
         ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
         wire=(ROOT/'overlay'/'apps-dashboard-wire.js').read_text()
