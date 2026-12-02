@@ -137,8 +137,8 @@ else:
 if 'python3 -m sideloop.retry_guard failed "$out"' not in _shell_text:
   replace(shell,
     'n=$(( $(read_fails) + 1 )); echo "$n" > "$FAILS"',
-    '''# Pause all further signing attempts on the first failed attempt.
-# Keep only classified error and action; never save raw auth output.
+    '''# Record a classified result and release the active-run reservation.
+# Never save raw authentication output.
 python3 -m sideloop.retry_guard failed "$out" "$rc" || true
 n=$(( $(read_fails) + 1 )); echo "$n" > "$FAILS"''',
     "persist stop on failure")
@@ -197,4 +197,4 @@ page = page.replace(' · Last failure ${new Date((S.signing_guard.since || 0)*10
                     ' · Since ${new Date((S.signing_guard.since || 0)*1000).toLocaleString()}')
 index.write_text(page)
 
-print("Signing safety overlay applied, including persisted failure lock and progress messages.")
+print("Signing concurrency guard applied; failed attempts do not pause later runs.")

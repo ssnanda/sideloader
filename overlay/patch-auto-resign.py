@@ -106,8 +106,8 @@ page = re.sub(
     r'\n\s*<div class="cell ind">\$\{tile\("var\(--orange\)", "time-outline"\)\}<label for="rb".*?\n\s*<span class="chev">\$\{ic\("chevron-forward", 16\)\}</span></div>',
     '', page, count=1, flags=re.S)
 page = page.replace(
-    'Automatic renewal is a preference, not a setup step. Enable it after the first successful manual install. Signing pauses on a failed attempt.',
-    'Automatically re-signs every installed app with less than 6 days remaining. Enable it after the first successful manual install. Signing pauses on a failed attempt.')
+    'Automatic renewal is a preference, not a setup step. Enable it after the first successful manual install. Running renewals appear in Activity.',
+    'Automatically re-signs every installed app with less than 6 days remaining. Enable it after the first successful manual install. Running renewals appear in Activity.')
 # Builds reuse the patched checkout; update the earlier six-hour wording too.
 page = page.replace('every installed app with less than 6 hours remaining.',
                     'every installed app with less than 6 days remaining.')

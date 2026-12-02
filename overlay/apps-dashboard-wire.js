@@ -152,7 +152,6 @@
     const removed = deviceAppRows.filter(row=>!deviceAppSelected.has(row.bundle_id)).map(row=>row.bundle_id);
     const missing = (S.apps||[]).filter(app=>!deviceAppRows.some(row=>deviceBundleMatches(row.bundle_id,app.bundle_id)) && deviceAppSelected.has(app.bundle_id));
     if (missing.length>1) return toast("Select only one missing IPA per sync to avoid repeated Apple sign-ins.");
-    if (missing.length && S.signing_guard?.blocked) return slScreen("paused",{appId:missing[0].id,name:missing[0].name,udid:d.value,installed:false});
     if (!removed.length && !missing.length) return toast("The selected apps already match the iPhone.");
     if (removed.length) {
       slRemoveApps(d.value, removed, missing.length ? missing[0].id : null);

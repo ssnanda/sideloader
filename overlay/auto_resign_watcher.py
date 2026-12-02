@@ -171,7 +171,7 @@ class Watcher:
                 self._pause("waiting for one successful manual install")
                 continue
             if retry_guard.status().get("blocked"):
-                self._pause(retry_guard.status().get("message") or "signing paused after a failed attempt")
+                self._pause(retry_guard.status().get("message") or "another signing attempt is running")
                 continue
             with self.lock:
                 self.status["paused"] = ""

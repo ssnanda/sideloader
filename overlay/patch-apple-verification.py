@@ -92,7 +92,7 @@ compact_step2 = ('/* SideLoader unified iPhone Apps step v1 */' in page
 if not compact_step2:
     replace(index,
         'appleDone ? "Credentials saved · not verified with Apple" : "Enter account and password"',
-        '''appleDone ? `Verified by successful install · ${new Date(appleInfo.verified_at * 1000).toLocaleString()}` : c.apple_id && c.has_password ? (appleInfo.state === "failed" ? `Apple authentication failed (${appleInfo.code || "unknown"}) · retry paused` : "Credentials saved · Apple sign-in not yet verified") : "Enter account and password"''',
+        '''appleDone ? `Verified by successful install · ${new Date(appleInfo.verified_at * 1000).toLocaleString()}` : c.apple_id && c.has_password ? (appleInfo.state === "failed" ? `Apple authentication failed (${appleInfo.code || "unknown"})` : "Credentials saved · Apple sign-in not yet verified") : "Enter account and password"''',
         "Step 2 exact status")
 replace(index,
     '<button class="cell action">Save</button>',
@@ -101,6 +101,6 @@ replace(index,
 replace(index,
     '<div class="foot">Use the regular password, not an app-specific one.</div>',
     '''<div class="foot">Use the regular password, not an app-specific one.</div>
-    <div class="foot"><strong>Verification status:</strong> Saving a password does not sign in to Apple. This AltServer backend has no independent login-only check. SideLoader marks this step verified only after one successful app signing and confirmed installation. If a signing attempt fails, see Activity → Copy Diagnostics; retries stay paused. You can also check that your account works at <a href="https://account.apple.com/" target="_blank" rel="noopener noreferrer">Apple Account</a>, but that does not verify AltServer itself. After changing accounts, automatic renewal is turned off until you enable it again following a successful installation.</div>''',
+    <div class="foot"><strong>Verification status:</strong> Saving a password does not sign in to Apple. This AltServer backend has no independent login-only check. SideLoader marks this step verified only after one successful app signing and confirmed installation. If a signing attempt fails, see Activity → Copy Diagnostics. You can also check that your account works at <a href="https://account.apple.com/" target="_blank" rel="noopener noreferrer">Apple Account</a>, but that does not verify AltServer itself. After changing accounts, automatic renewal is turned off until you enable it again following a successful installation.</div>''',
     "explain verification without another Apple attempt")
 print("Apple Account Step 2 now distinguishes saved, verified, and rejected credentials.")

@@ -48,47 +48,39 @@ class RetryGuardTests(unittest.TestCase):
         self.assertIn("refresh_block.count(guard_line)", patcher)
         self.assertIn("refresh_start + guard_line", patcher)
 
-    def test_locked_account_blocks_new_invocation(self):
+    def test_locked_account_error_releases_new_invocation(self):
         token = guard.begin()
         outcome = guard.failed("This Apple Account has been locked for security reasons. (-20209)", 1, token)
         self.assertEqual(outcome["code"], "-20209")
-        self.assertTrue(outcome["blocked"])
-        with self.assertRaises(RuntimeError):
-            guard.begin()
-        raw = guard.FILE.read_text()
-        self.assertNotIn("never-store", raw)
-        self.assertNotIn("one@example.com", raw)
+        self.assertFalse(outcome["blocked"])
+        self.assertFalse(guard.status()["blocked"])
+        self.assertTrue(guard.begin())
 
-    def test_repeated_failure_does_not_increment_or_reset(self):
+    def test_repeated_failure_cannot_recreate_pause(self):
         token = guard.begin()
         initial = guard.failed("(-80046)", 1, token)
         after = guard.failed("Another failure", 1)
-        self.assertEqual(after["code"], "-80046")
-        self.assertEqual(initial["since"], after["since"])
+        self.assertEqual(initial["code"], "-80046")
+        self.assertFalse(after["blocked"])
 
-    def test_pty_refines_generic_shell_error(self):
+    def test_generic_shell_error_releases_reservation(self):
         token = guard.begin()
-        guard.failed("", 1, token)
-        self.assertEqual(guard.status()["code"], "install_failed")
-        guard.failed("Alert: Could not install app.ipa. (-80046)", 1)
-        self.assertEqual(guard.status()["code"], "-80046")
-
-    def test_pty_refines_generic_install_failure_to_actual_apple_signin_error(self):
-        token = guard.begin()
-        guard.failed("", 1, token)
-        self.assertEqual(guard.status()["code"], "install_failed")
-        guard.failed("Alert: Could not install app.ipa\\nUnable to sign you in to your Apple Account. Try again later. (-36607)", 1)
-        self.assertEqual(guard.status()["code"], "-36607")
-        self.assertEqual(guard.status()["reason"], "apple_authentication_unavailable")
-
-    def test_manual_resume_allows_one_new_launch(self):
-        token = guard.begin()
-        guard.failed("verification failed", 1, token)
-        guard.resume()
+        result = guard.failed("", 1, token)
+        self.assertEqual(result["code"], "install_unverified")
         self.assertFalse(guard.status()["blocked"])
+
+    def test_apple_signin_error_is_returned_without_persisting_pause(self):
+        token = guard.begin()
+        result = guard.failed("Alert: Could not install app.ipa\\nUnable to sign you in to your Apple Account. Try again later. (-36607)", 1, token)
+        self.assertEqual(result["code"], "-36607")
+        self.assertEqual(result["reason"], "apple_authentication_unavailable")
+        self.assertFalse(guard.status()["blocked"])
+
+    def test_failure_allows_new_launch_without_resume(self):
         token = guard.begin()
         guard.failed("verification failed", 1, token)
-        self.assertTrue(guard.status()["blocked"])
+        self.assertFalse(guard.status()["blocked"])
+        self.assertTrue(guard.begin())
 
     def test_timeout_releases_reservation_without_pausing(self):
         token = guard.begin()
@@ -99,8 +91,9 @@ class RetryGuardTests(unittest.TestCase):
 
     def test_apple_error_still_wins_over_timeout_text(self):
         token = guard.begin()
-        guard.failed("Request timed out\nlocked for security reasons (-20209)", 124, token)
-        self.assertEqual(guard.status()["code"], "-20209")
+        result = guard.failed("Request timed out\nlocked for security reasons (-20209)", 124, token)
+        self.assertEqual(result["code"], "-20209")
+        self.assertFalse(guard.status()["blocked"])
 
     def test_job_failure_after_verified_success_does_not_pause(self):
         token = guard.begin()
@@ -109,36 +102,27 @@ class RetryGuardTests(unittest.TestCase):
         guard.failed("ideviceprovision timed out", 1)
         self.assertFalse(guard.status()["blocked"])
 
-    def test_changing_apple_account_requires_explicit_resume(self):
+    def test_changing_apple_account_after_failure_is_not_blocked(self):
         token = guard.begin()
         guard.failed("(-20209)", 1, token)
         self.state["APPLE_ID"] = "two@example.com"
-        self.assertTrue(guard.status()["blocked"])
-        self.assertEqual(guard.status()["code"], "previous_account_attempt")
-        with self.assertRaises(RuntimeError):
-            guard.begin()
-        guard.resume()
+        self.assertFalse(guard.status()["blocked"])
         self.assertTrue(guard.begin())
 
-    def test_corrupted_state_is_fail_closed(self):
+    def test_corrupted_legacy_state_does_not_create_persistent_pause(self):
         guard.FILE.parent.mkdir(parents=True)
         guard.FILE.write_text("{corrupted")
-        self.assertTrue(guard.status()["blocked"])
-        self.assertEqual(guard.status()["code"], "guard_state_unreadable")
-        with self.assertRaises(RuntimeError):
-            guard.begin()
-        guard.resume()
         self.assertFalse(guard.status()["blocked"])
+        self.assertTrue(guard.begin())
 
-    def test_app_specific_password_rejected_22406_and_blocks_retries(self):
+    def test_app_specific_password_rejected_22406_does_not_block_retries(self):
         token = guard.begin()
         status = guard.failed("Enter the correct password for this Apple Account. (-22406)", 1, token)
-        self.assertTrue(status["blocked"])
+        self.assertFalse(status["blocked"])
         self.assertEqual(status["code"], "-22406")
         self.assertEqual(status["reason"], "password_rejected")
         self.assertIn("app-specific password", status["message"])
-        with self.assertRaises(RuntimeError):
-            guard.begin()
+        self.assertTrue(guard.begin())
 
     def test_36607_no_lock_inference(self):
         token = guard.begin()
@@ -153,21 +137,19 @@ class RetryGuardTests(unittest.TestCase):
         state = guard.cancelled_2fa_timeout()
         self.assertEqual(state["code"], "2fa_timeout")
         self.assertEqual(state["reason"], "user_cancelled")
-        self.assertTrue(state["blocked"])
+        self.assertFalse(state["blocked"])
         self.assertIn("60 seconds", state["message"])
-        # Late shell errors must not replace a deliberate cancellation.
+        # Late shell errors cannot recreate a persistent pause.
         guard.failed("AltServer terminated", 143, token)
-        self.assertEqual(guard.status()["code"], "2fa_timeout")
-        with self.assertRaises(RuntimeError):
-            guard.begin()
-        guard.resume()
         self.assertFalse(guard.status()["blocked"])
+        self.assertTrue(guard.begin())
 
-    def test_interrupt_requires_manual_resume(self):
+    def test_interrupt_does_not_require_manual_resume(self):
         token = guard.begin()
         state = guard.failed("Terminated", 143, token)
         self.assertEqual(state["code"], "interrupted")
-        self.assertTrue(state["blocked"])
+        self.assertFalse(state["blocked"])
+        self.assertTrue(guard.begin())
 
 
 if __name__ == "__main__":

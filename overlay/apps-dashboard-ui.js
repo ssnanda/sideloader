@@ -298,7 +298,6 @@ function deviceAppsManager() {
   const availableUpdates = rows.filter(row => slAvailableUpdate(row));
   const resignable = rows.filter(row => row.managed && row.installed);
   const busy = deviceAppBusy || Boolean(S.job?.running || S.watcher?.running);
-  const blocked = Boolean(S.signing_guard?.blocked);
   const savedBundles = new Map((S.apps || []).map(app => [app.bundle_id, app]));
   const catalogRows = [...new Map(sourceCatalog.map(app => [app.bundleIdentifier, app])).values()]
     .sort((a,b) => a.name.localeCompare(b.name));
@@ -343,7 +342,7 @@ function deviceAppsManager() {
       <select class="fi" id="sideloader-app-device">${devs.map(d=>`<option value="${esc(d.udid)}" ${d.udid===udid?"selected":""}>${esc(d.name||d.udid.slice(0,8))}</option>`).join("")}</select>
       <button type="button" class="cap" id="sideloader-device-app-scan" ${busy?"disabled":""}>${deviceAppBusy?"Scanning…":"Scan iPhone"}</button>
       <button type="button" class="cap" id="sideloader-check-app-updates" ${busy||sourceCatalogBusy?"disabled":""}>${sourceCatalogBusy?"Checking…":"Check updates"}</button>
-      <button type="button" class="cap" id="sideloader-resign-all" ${busy||blocked||!resignable.length?"disabled":""}>Re-sign all</button>
+      <button type="button" class="cap" id="sideloader-resign-all" ${busy||!resignable.length?"disabled":""}>Re-sign all</button>
       <button type="button" class="cap solid" id="sideloader-add-app" ${busy?"disabled":""}>${appAddOpen?"Close":"Add app"}</button>
     </div>
     ${slDeviceProblemCard(devs.find(d => d.udid === udid), deviceAppError)}
@@ -369,12 +368,11 @@ function deviceAppsManager() {
         </span>
         <span class="sl-app-actions">
           <button type="button" class="cap ${row.installed?"":"solid"}" ${row.sourceMatch&&!row.managed?`data-device-source-action="${esc(row.sourceMatch.bundleIdentifier)}"`:`data-device-app-action="${esc(row.managed?.bundle_id || row.bundle_id)}"`} ${disabled?"disabled":""}>${button}</button>
-          ${latestSource ? `<button type="button" class="cap sl-update-action" data-device-app-reinstall="${esc(row.bundle_id)}" ${busy||sourceCatalogBusy||blocked?"disabled":""}>Reinstall latest</button>` : ""}
+          ${latestSource ? `<button type="button" class="cap sl-update-action" data-device-app-reinstall="${esc(row.bundle_id)}" ${busy||sourceCatalogBusy?"disabled":""}>Reinstall latest</button>` : ""}
           ${canResign?`<button type="button" class="cap sl-uninstall" data-device-app-remove="${esc(row.bundle_id)}" ${busy?"disabled":""}>Uninstall</button>`:""}
         </span>
       </div>`;
     }).join("")}</div>
-    ${blocked?`<div class="foot" style="color:var(--red)">Apple signing is paused. Scanning and removal still work; use Install to see why signing is blocked.</div>`:""}
     ${appAddOpen?`<div class="sl-add-apps">${catalogMarkup}${importedMarkup}</div>`:""}
   </div>`;
 }

@@ -31,11 +31,11 @@ replace('out="$(mktemp)"\n',
 # reservation remains blocked. It cannot be silently retried by the scheduler.
 if ! attempt_token="$(python3 -m sideloop.retry_guard begin)"; then
   rm -f "$out"
-  log "STOPPED: signing already attempted, running or blocked; review Activity before authorizing another run"
-  record blocked "single signing attempt already reserved or paused"
+  log "STOPPED: another signing attempt is already running; follow it in Activity"
+  record blocked "single signing attempt already running"
   exit 73
 fi
-log "One AltServer invocation reserved; no further attempts will launch without a verified success or explicit resume"
+log "One AltServer invocation started; another cannot launch concurrently"
 ''', "reserve before AltServer")
 replace('python3 -m sideloop.retry_guard failed "$out" "$rc" || true',
         'python3 -m sideloop.retry_guard failed "$out" "$rc" "$attempt_token" || true',
@@ -65,8 +65,8 @@ source = source.replace(matches[0], OK + SUCCESS + (VERIFIED if VERIFIED in matc
 
 STAGES = '''log "STAGE 1/4: Checking signing safety lock. No Apple request has been sent."
 if ! python3 -m sideloop.retry_guard check; then
-  log "STOPPED: a previous signing attempt failed; review Activity and explicitly resume before retrying."
-  record blocked "signing paused after a failed attempt"
+  log "STOPPED: another signing attempt is already running; follow it in Activity."
+  record blocked "signing attempt already running"
   exit 73
 fi
 log "STAGE 2/4: iPhone reachable and IPA ready. Preparing Apple developer signing."
@@ -111,7 +111,7 @@ new_result = '''verify_completed_install() {
 
 ALTSERVER_DONE="$(now)"
 log "STAGE 4/4: AltServer exited $rc after $(( ALTSERVER_DONE - RUN_START ))s; waiting for iOS to confirm the installed app and profile."
-if (( rc == 0 )) && verify_completed_install; then'''
+if verify_completed_install; then'''
 if 'ALTSERVER_DONE="$(now)"' not in source:
     if source.count(old_result) == 1:
         source = source.replace(old_result, new_result, 1)
@@ -123,11 +123,18 @@ if 'ALTSERVER_DONE="$(now)"' not in source:
     elif 'STAGE 4/4:' in source:
         sys.exit("Single-attempt patch verification wait: unrecognized Stage 4 block")
 
-timing_anchor = 'if (( rc == 0 )) && verify_completed_install; then\n  msg="refreshed, valid until'
+timing_anchor = 'if verify_completed_install; then\n  msg="refreshed, valid until'
 timed_anchor = ('if (( rc == 0 )) && verify_completed_install; then\n'
                 '  log "Installation verified after $(( $(now) - ALTSERVER_DONE ))s '
                 '(total $(( $(now) - RUN_START ))s)"\n'
                 '  msg="refreshed, valid until')
+legacy_timed_anchor = timed_anchor
+timed_anchor = ('if verify_completed_install; then\n'
+                '  log "Installation verified after $(( $(now) - ALTSERVER_DONE ))s '
+                '(total $(( $(now) - RUN_START ))s)"\n'
+                '  msg="refreshed, valid until')
+if legacy_timed_anchor in source:
+    source = source.replace(legacy_timed_anchor, timed_anchor, 1)
 if timed_anchor not in source:
     if source.count(timing_anchor) != 1:
         sys.exit(f"Single-attempt patch timing: expected 1 anchor, got {source.count(timing_anchor)}")
@@ -156,4 +163,4 @@ for line, label in ((TOKENED, 'failure'), ('python3 -m sideloop.retry_guard chec
     if source.count(line) > 1:
         sys.exit(f"Single-attempt patch: {label} call appears {source.count(line)} times; refusing to write")
 shell.write_text(source)
-print("Single AltServer attempt reserved before launch; interrupted attempts stay blocked.")
+print("AltServer attempts are serialized; completed attempts never leave a persistent pause.")

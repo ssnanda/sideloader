@@ -12,7 +12,7 @@ function slInstall(app,udid,installed=false){
   if(!app||!udid)return slMessage("Select an iPhone","Choose an iPhone and an app first.");
   if(S.job?.running||S.watcher?.running)return slMessage("Task in progress","Finish the current task before installing another app.");
   const data={appId:app.id,name:app.name,udid,installed};
-  slScreen(S.signing_guard?.blocked?"paused":"confirm",data);
+  slScreen("confirm",data);
 }
 function slRemoveApps(udid,bundles,nextApp=null){
   if(!udid||!bundles.length)return;
@@ -63,7 +63,7 @@ function slScreenView(){
     const last=(jobLines||[]).filter(t=>/error|failed|unable to|could not|cancel|[-]36607|[-]80046/i.test(t)).slice(-1)[0];
     const explanation=failed?(S.signing_guard?.message||last||"The operation failed."):"Installation finished and verified by the server.";
     const challengeWasSeen=Boolean(j?.verification_challenge_seen);
-    title=showOtp?"Apple verification":failed?"Installation failed":good?"Installation complete":esc(j?.title||f.title||"Installing…");
+    title=showOtp?"Apple verification":failed?"Installation not verified":good?"Installation complete":esc(j?.title||f.title||"Installing…");
     body='<div class="sl-screen-emoji">'+(showOtp?"🔢":failed?"⚠️":good?"✅":"⚙️")+
       '</div><h2>'+title+'</h2>';
     // Source of truth: an hsc=409 report is evidence Apple initiated a code,
@@ -186,7 +186,6 @@ async function slAcceptInstall(){
     return slStartJob("/api/remote/latest",data);
   }
   if(slFlow.remoteAction==="install")return slStartJob("/api/remote/install",data);
-  if(S.signing_guard?.blocked && !S.remote_server?.enabled)return slScreen("paused",slFlow);
   await slStartJob("/api/refresh",data);
 }
 async function slResume(){

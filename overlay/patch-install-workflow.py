@@ -76,7 +76,6 @@ once(
 step4 = r'''${renderSetupStep(4, "Install on iPhone",
   !appReady ? "Add an IPA in Step 3 first" :
   everyAppInstalled ? "All assigned apps installed on iPhone" :
-  S.signing_guard?.blocked ? "Signing paused after a failure — review Activity" :
   !onlineDevice ? "Connect and unlock your iPhone to install" :
   !accountReady ? "Save Apple Account credentials in Step 2" :
   "Ready for manual installation",
@@ -87,7 +86,6 @@ step4 = r'''${renderSetupStep(4, "Install on iPhone",
       const installed = t.installation?.state === "installed";
       const offline = !recentCheck || !d?.live?.reachable;
       const busy = Boolean(S.job?.running || S.watcher?.running);
-      const blocked = Boolean(S.signing_guard?.blocked);
       const status = installed ? "Installed on iPhone" :
         offline ? "Device offline — install not verified" :
         t.installation?.state === "missing" ? "Not installed on iPhone" :
@@ -97,15 +95,14 @@ step4 = r'''${renderSetupStep(4, "Install on iPhone",
         <span class="k">${esc(a.name)}<span class="sub">${esc(d?.name || t.name || "iPhone")} · ${status}</span></span>
         <button type="button" class="cap ${installed ? "" : "solid"}"
           data-sign="${esc(a.id)}" data-dev="${esc(t.udid)}"
-          ${offline || busy || blocked || !accountReady ? "disabled" : ""}>${installed ? "Re-sign" : "Install"}</button>
+          ${offline || busy || !accountReady ? "disabled" : ""}>${installed ? "Re-sign" : "Install"}</button>
       </div>`;
     })).join("") || `<div class="cell"><span class="k" style="color:var(--label-2)">No IPA assigned to an iPhone. Add an IPA in Step 3 and connect a device in Step 1.</span></div>`}
   </div>
-  ${S.signing_guard?.blocked ? `<div class="foot" style="color:var(--red)">${esc(S.signing_guard.message || "Signing blocked after a failure.")} Review Activity → Copy Diagnostics and explicitly resume before another attempt.</div>` : ""}
   ${S.job?.running && S.job.kind === "refresh" ? `<div class="foot">Signing/installing now · ${esc(S.job.stage || "starting")}. Follow the progress dialog for verification and final status.</div>` : ""}
   <div class="list"><button type="button" class="cell action" id="recheck"
     ${S.job?.running || S.watcher?.running ? "disabled" : ""}>Check installed apps (does not sign in to Apple)</button></div>
-  <div class="foot">Installing is a separate action: adding an IPA does not install it. Each click starts one signing and installation attempt. Success is confirmed against the iPhone app inventory. Automatic retries stop after a signing failure.</div>`,
+  <div class="foot">Installing is a separate action: adding an IPA does not install it. Each click starts one signing and installation attempt. Success is confirmed against the iPhone app inventory. Running installs and automatic renewals appear in Activity.</div>`,
   expanded)}'''
 if old4 not in source:
     sys.exit("Old renewal Step 4 disappeared during migration")
@@ -115,7 +112,7 @@ optional = (
     '\n    <div class="shead"><h3>Automatic renewal</h3></div>\n'
     + renewal_controls +
     '\n    <div class="foot">Automatically re-signs every installed app with less than 6 hours remaining. '
-    'Enable it after the first successful manual install. Signing pauses on a failed attempt.</div>'
+    'Enable it after the first successful manual install. Running renewals appear in Activity.</div>'
     '\n  </div>'
 )
 source = source.replace(old4, step4 + optional, 1)

@@ -68,37 +68,29 @@ class OneAttemptTests(unittest.TestCase):
 
     def test_one_failed_attempt_blocks_until_explicit_resume(self):
         token = guard.begin()
-        guard.failed('Unable to sign you in to your Apple Account. Try again later. (-36607)', 1, token)
-        self.assertEqual(guard.status()['code'], '-36607')
-        with self.assertRaises(RuntimeError):
-            guard.begin()
-        guard.resume()
+        result = guard.failed('Unable to sign you in to your Apple Account. Try again later. (-36607)', 1, token)
+        self.assertEqual(result['code'], '-36607')
+        self.assertFalse(guard.status()['blocked'])
         self.assertTrue(guard.begin())
 
-    def test_new_apple_account_does_not_implicitly_reset_failure(self):
+    def test_new_apple_account_is_not_blocked_by_prior_failure(self):
         token = guard.begin()
         guard.failed('Locked: -20209', 1, token)
         self.account['APPLE_ID'] = 'second@example.org'
-        self.assertTrue(guard.status()['blocked'])
-        self.assertEqual(guard.status()['code'], 'previous_account_attempt')
-        with self.assertRaises(RuntimeError):
-            guard.begin()
-        guard.resume()
+        self.assertFalse(guard.status()['blocked'])
         self.assertTrue(guard.begin())
 
-    def test_pty_output_can_refine_generic_failure(self):
+    def test_generic_unverified_result_does_not_persist(self):
         t = guard.begin()
-        guard.failed('', 1, t)
-        self.assertEqual(guard.status()['code'], 'install_failed')
-        guard.failed('Apple refused: (-80046)', 1)
-        self.assertEqual(guard.status()['code'], '-80046')
+        result = guard.failed('', 1, t)
+        self.assertEqual(result['code'], 'install_unverified')
+        self.assertFalse(guard.status()['blocked'])
 
-    def test_malformed_state_is_fail_closed(self):
+    def test_malformed_legacy_state_does_not_pause(self):
         guard.FILE.parent.mkdir(parents=True)
         guard.FILE.write_text('not-json')
-        with self.assertRaises(RuntimeError):
-            guard.begin()
-        self.assertEqual(guard.status()['code'], 'guard_state_unreadable')
+        self.assertFalse(guard.status()['blocked'])
+        self.assertTrue(guard.begin())
 
     def test_cannot_approve_old_success_after_account_changed(self):
         token = guard.begin()

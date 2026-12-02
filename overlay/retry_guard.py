@@ -1,7 +1,7 @@
-"""Persistent one-invocation Apple signing circuit breaker.
+"""Serialize Apple signing invocations without pausing future attempts.
 
 No raw Apple auth output, credentials, or email addresses are persisted.
-The reservation is created BEFORE AltServer starts; crashes remain blocked.
+The reservation is created before AltServer starts and released when it exits.
 """
 import fcntl
 import hashlib
@@ -60,19 +60,21 @@ def status():
     record = _read()
     if not record:
         return {"blocked": False}
-    # A different Apple Account cannot silently reset a failure or interrupted
-    # attempt. Only the explicit resume API can clear the global reservation.
+    # Legacy releases persisted failed/cancelled states as a global pause.
+    # They no longer block signing; begin() replaces them atomically.
+    if record.get("phase") != "running":
+        return {"blocked": False}
     if record.get("account") != _identity():
-        return {"blocked": True, "code": "previous_account_attempt",
-                "reason": "account_changed",
-                "message": "An earlier Apple Account signing attempt is still paused.",
-                "action": "After confirming the new account is accessible, explicitly resume to permit one manual attempt.",
+        return {"blocked": True, "code": "attempt_in_progress",
+                "reason": "signing_reserved",
+                "message": "One AltServer signing attempt is already in progress.",
+                "action": "Wait for the current signing process to finish.",
                 "since": record.get("since", 0)}
     if record.get("phase") == "running":
         return {"blocked": True, "code": "attempt_in_progress",
                 "reason": "signing_reserved",
-                "message": "One AltServer signing attempt has been reserved. It may still be running or may have been interrupted.",
-                "action": "Do not start another attempt while signing is running. If it terminated unexpectedly, review Activity and explicitly resume.",
+                "message": "One AltServer signing attempt is already in progress.",
+                "action": "Wait for the current signing process to finish.",
                 "since": record.get("since", 0)}
     return {k: record[k] for k in
             ("blocked", "code", "reason", "message", "action", "since") if k in record}
@@ -81,8 +83,8 @@ def status():
 def assert_allowed():
     result = status()
     if result.get("blocked"):
-        raise RuntimeError("Signing paused: " + result.get("message", "Unknown failure")
-                           + " " + result.get("action", "Review Activity before resuming."))
+        raise RuntimeError("Signing already running: " + result.get("message", "Another attempt is active")
+                           + " " + result.get("action", "Wait for it to finish."))
 
 
 def _classify(output, rc):
@@ -101,24 +103,25 @@ def _classify(output, rc):
     if "-80046" in text:
         return ("-80046", "signing_failure",
                 "AltServer failed with -80046; the precise Apple authentication cause isn't established.",
-                "Review Copy Diagnostics and signing backend compatibility before resuming.")
+                "Review Copy Diagnostics and signing backend compatibility before retrying.")
     if "-80045" in text:
         return ("-80045", "signing_failure", "AltServer reported Apple signing error -80045.",
-                "Check anisette identity and account before resuming.")
+                "Check anisette identity and account before retrying.")
     if "-80043" in text:
         return ("-80043", "signing_failure", "AltServer reported Apple signing error -80043 (anisette identity rejected).",
-                "Ensure anisette v3 (new.ani.sidestore.io) is configured before resuming.")
+                "Ensure anisette v3 (new.ani.sidestore.io) is configured before retrying.")
     if "verification failed" in text or "invalid verification" in text or "status code: 401" in text:
         return ("verification_failed", "verification", "Apple Account verification was unsuccessful.",
-                "Confirm account access and the 2FA code before explicitly resuming.")
+                "Confirm account access and the 2FA code before retrying.")
     if "timed out" in text or int(rc) == 124:
         return ("timeout", "timeout", "AltServer signing or installation timed out.",
                 "Inspect the connection and signing logs before explicitly resuming.")
     if int(rc) < 0 or int(rc) in (130, 137, 143) or "terminated" in text:
         return ("interrupted", "interrupted", "The signing process was interrupted before a verified installation.",
-                "Review Activity and explicitly resume only when the previous process has stopped.")
-    return ("install_failed", "installation", "The signing/install attempt ended without a verified app installation.",
-            "Read Activity diagnostics for the actual error and correct it before resuming.")
+                "Review Activity and retry after the previous process has stopped.")
+    return ("install_unverified", "installation",
+            "SideLoader did not verify the installation before its check ended. The app may still have installed successfully.",
+            "Check the iPhone and Activity diagnostics; retry only if the app is missing or needs re-signing.")
 
 
 def begin():
@@ -153,11 +156,7 @@ def succeeded(token):
 
 
 def failed(output, rc=1, token=None):
-    """Persist a failure; PTY job output may refine a generic shell error.
-
-    An already-blocked account never gets silently rearmed. Failures from
-    unreserved/background jobs cannot overwrite a different account's lock.
-    """
+    """Release this invocation after failure and return its classification."""
     with _mutex():
         old = _read()
         if not old:
@@ -172,30 +171,14 @@ def failed(output, rc=1, token=None):
             # cannot finalize a running reservation without its token.
             return status()
         code, reason, message, action = _classify(output, rc)
-        if old.get("blocked") and old.get("phase") != "running":
-            if old.get("code") != "install_failed" or code == "install_failed":
-                return status()
-        if code == "timeout":
-            # A timeout is a connection/AltServer hang, not an Apple auth
-            # rejection, and the app is often installed anyway. Release the
-            # reservation instead of pausing; Apple errors above still pause.
-            FILE.unlink(missing_ok=True)
-            return {"blocked": False, "code": code, "reason": reason,
-                    "message": message, "action": "Check the device connection; signing was not paused."}
-        _write({"account": _identity(), "blocked": True, "phase": "failed",
-                "code": code, "reason": reason, "message": message,
-                "action": action, "since": old.get("since", int(time.time()))})
-    return status()
+        FILE.unlink(missing_ok=True)
+        return {"blocked": False, "code": code, "reason": reason,
+                "message": message, "action": action}
 
 
 
 def cancelled_2fa_timeout():
-    """Classify an expired, unanswered 2FA prompt as a local cancellation.
-
-    Keep signing paused pending explicit user resume; an Apple request already
-    happened, so this must never silently authorize another request. Do not
-    replace any specific Apple error already recorded by the child process.
-    """
+    """Release the reservation after an unanswered 2FA prompt."""
     with _mutex():
         old = _read()
         if old.get("account") != _identity():
@@ -204,12 +187,10 @@ def cancelled_2fa_timeout():
             return status()
         if old.get("phase") == "failed" and old.get("code") != "install_failed":
             return status()
-        _write({"account": _identity(), "blocked": True, "phase": "cancelled",
-                "code": "2fa_timeout", "reason": "user_cancelled",
+        FILE.unlink(missing_ok=True)
+        return {"blocked": False, "code": "2fa_timeout", "reason": "user_cancelled",
                 "message": "Apple verification was not entered within 60 seconds. SideLoader cancelled the local signing process.",
-                "action": "No automatic retry. Confirm account access before explicitly permitting one new attempt.",
-                "since": old.get("since", int(time.time()))})
-    return status()
+                "action": "Start another attempt when you are ready."}
 
 
 def resume():
@@ -247,8 +228,8 @@ def _cli():
         except OSError:
             output = ""
         result = failed(output, int(sys.argv[3]), sys.argv[4] if len(sys.argv) == 5 else None)
-        print("SIGNING PAUSED:", result.get("message", "Signing failed"))
-        print("NEXT STEP:", result.get("action", "Review Activity before resuming."))
+        print("SIGNING FAILED:", result.get("message", "Signing failed"))
+        print("NEXT STEP:", result.get("action", "Review Activity before retrying."))
         return 0
     raise SystemExit("Unsupported signing safety operation")
 
