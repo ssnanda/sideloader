@@ -97,6 +97,7 @@ def _sl_ra_state_with_remote(self):
         "devices": [{"udid": d["udid"], "name": d.get("name"),
                      "hosts": fixed.get(d["udid"].lower(), []),
                      "reachable_host": (static.get(d["udid"].lower()) or {}).get("reachable_host"),
+                     "auto_host": (static.get(d["udid"].lower()) or {}).get("auto_host"),
                      "via_fixed": bool((static.get(d["udid"].lower()) or {}).get("in_use")),
                      "listed": bool(d.get("live")),
                      "reachable": bool((d.get("live") or {}).get("reachable"))}

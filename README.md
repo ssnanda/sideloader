@@ -19,7 +19,8 @@ The relay can reach a paired iPhone at a fixed address when the Mac's own lookup
   - NetBird peers, so you can find the iPhone's NetBird IP;
   - each iPhone's fixed addresses, with which path is in use: **Mac sees it**, **Fixed IP …**, or **No address answers**.
 
-  Addresses saved there go to `build/sideloop/data/static-devices.json`, which the relay re-reads every 10 s.
+  **Nothing to enter for NetBird.** Every 60 s the relay asks each NetBird peer on port 62078 for its device ID (UDID), without a pairing session, and matches it to your iPhones. A peer is re-checked every 10 minutes.
+  Extra addresses (for example a home Wi-Fi IP) are optional. They are tried before the NetBird one, and saved to `build/sideloop/data/static-devices.json`, which the relay re-reads every 10 s.
 - **NetBird details** come from the Mac relay, which runs `netbird status --json` (read-only) every 30 s; the container can't see the Mac's NetBird service. The relay passes on only IPs, names and connection state, never keys or management URLs.
 - **File format:**
   ```json

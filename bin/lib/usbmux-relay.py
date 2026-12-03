@@ -272,12 +272,73 @@ def lockdown_reachable(host: str, port: int = LOCKDOWN_PORT, timeout: float = PR
         return False
 
 
-class StaticDevices(threading.Thread):
-    """Keeps, for each configured iPhone, the first address that answers on 62078."""
+def lockdown_udid(host: str, port: int = LOCKDOWN_PORT, timeout: float = 3.0):
+    """The iPhone's UDID from lockdownd, asked without a pairing session; None if not an iPhone."""
+    try:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            body = plistlib.dumps({"Label": "sideloader", "Request": "GetValue",
+                                   "Key": "UniqueDeviceID"})
+            sock.sendall(struct.pack(">I", len(body)) + body)
+            head = _recv_exact(sock, 4)
+            length = struct.unpack(">I", head)[0] if len(head) == 4 else 0
+            if not 0 < length <= 65536:
+                return None
+            reply = plistlib.loads(_recv_exact(sock, length))
+    except (OSError, ValueError, struct.error, plistlib.InvalidFileException):
+        return None
+    value = reply.get("Value") if isinstance(reply, dict) else None
+    return value if isinstance(value, str) and UDID.match(value) else None
 
-    def __init__(self, path: str, probe=lockdown_reachable, interval: int = PROBE_INTERVAL) -> None:
+
+class NetbirdDiscovery(threading.Thread):
+    """Finds which NetBird peer is which iPhone by asking each peer for its UDID."""
+
+    def __init__(self, peers=None, ask=lockdown_udid, interval: int = 60,
+                 recheck: int = 600) -> None:
+        super().__init__(daemon=True)
+        self.peers = peers or (lambda: [p["ip"] for p in (netbird_status() or {}).get("peers") or []])
+        self.ask, self.interval, self.recheck = ask, interval, recheck
+        self.lock = threading.Lock()
+        self.checked: dict[str, tuple[float, str | None]] = {}  # peer ip -> (when, udid)
+
+    def scan(self, now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        ips = [ip for ip in self.peers() if ip]
+        for ip in ips:
+            with self.lock:
+                last = self.checked.get(ip)
+            if last and now - last[0] < self.recheck:
+                continue
+            udid = self.ask(ip)
+            with self.lock:
+                self.checked[ip] = (now, udid)
+        with self.lock:
+            self.checked = {ip: v for ip, v in self.checked.items() if ip in ips}
+
+    def found(self) -> dict[str, tuple[str, str]]:
+        """udid (lower) -> (udid, NetBird IP)."""
+        with self.lock:
+            return {udid.lower(): (udid, ip) for ip, (_, udid) in sorted(self.checked.items()) if udid}
+
+    def run(self) -> None:
+        while True:
+            try:
+                self.scan()
+            except Exception as exc:
+                print(f"NetBird iPhone discovery failed: {exc}", file=sys.stderr, flush=True)
+            time.sleep(self.interval)
+
+
+class StaticDevices(threading.Thread):
+    """Keeps, for each configured iPhone, the first address that answers on 62078.
+    Addresses typed by the user come first; one found on NetBird is added after them."""
+
+    def __init__(self, path: str, probe=lockdown_reachable, interval: int = PROBE_INTERVAL,
+                 discovery=None) -> None:
         super().__init__(daemon=True)
         self.path, self.probe, self.interval = path, probe, interval
+        self.discovery = discovery
         self.lock = threading.Lock()
         self.ids: dict[str, int] = {}       # udid (lower) -> stable DeviceID
         self.reachable: dict[str, tuple[str, str]] = {}  # udid (lower) -> (udid, host)
@@ -286,6 +347,13 @@ class StaticDevices(threading.Thread):
     def refresh(self) -> None:
         found = {}
         configured = load_static_devices(self.path)
+        auto = self.discovery.found() if self.discovery is not None else {}
+        for device in configured:
+            hit = auto.pop(device["udid"].lower(), None)
+            device["auto_host"] = hit[1] if hit else None
+            if hit and hit[1] not in device["hosts"]:
+                device["hosts"] = device["hosts"] + [hit[1]]
+        configured += [{"udid": udid, "hosts": [ip], "auto_host": ip} for udid, ip in auto.values()]
         for device in configured:
             for host in device["hosts"]:
                 if self.probe(host):
@@ -304,7 +372,9 @@ class StaticDevices(threading.Thread):
             rows = []
             for d in self.configured:
                 host = (self.reachable.get(d["udid"].lower()) or (None, None))[1]
-                rows.append({"udid": d["udid"], "hosts": d["hosts"], "reachable_host": host,
+                manual = [h for h in d["hosts"] if h != d.get("auto_host")]
+                rows.append({"udid": d["udid"], "hosts": manual, "auto_host": d.get("auto_host"),
+                             "reachable_host": host,
                              "in_use": host is not None and d["udid"].lower() not in listed})
             return rows
 
@@ -588,7 +658,9 @@ def main() -> int:
 
     static = None
     if args.static_devices:
-        static = StaticDevices(args.static_devices)
+        discovery = NetbirdDiscovery()
+        discovery.start()
+        static = StaticDevices(args.static_devices, discovery=discovery)
         static.start()
     if args.status_file:
         HostStatus(args.socket, args.status_file, static=static).start()

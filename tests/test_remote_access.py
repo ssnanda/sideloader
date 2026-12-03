@@ -116,8 +116,8 @@ class ServerBlockTests(unittest.TestCase):
             self.assertEqual(ra["netbird"]["ip"], "100.92.1.2")
             self.assertEqual(ra["ui_port"], 38080)
             self.assertEqual(ra["devices"], [{"udid": UDID, "name": "S", "hosts": ["100.92.1.9"],
-                                              "reachable_host": "100.92.1.9", "via_fixed": True,
-                                              "listed": True, "reachable": True}])
+                                              "reachable_host": "100.92.1.9", "auto_host": None,
+                                              "via_fixed": True, "listed": True, "reachable": True}])
 
     def test_stale_relay_report_is_ignored(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -180,10 +180,72 @@ class RelayNetbirdTests(unittest.TestCase):
             static = RELAY.StaticDevices(str(path), probe=lambda h: h == "100.92.1.9")
             static.refresh()
             self.assertEqual(static.view(), [{"udid": UDID, "hosts": ["10.0.0.1", "100.92.1.9"],
-                                              "reachable_host": "100.92.1.9", "in_use": True}])
+                                              "auto_host": None, "reachable_host": "100.92.1.9",
+                                              "in_use": True}])
             # macOS lists it itself (same Wi-Fi): the fixed address answers but is not in use.
             self.assertFalse(static.view({UDID.lower()})[0]["in_use"])
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeLockdown(__import__("socketserver").BaseRequestHandler):
+    """Answers GetValue UniqueDeviceID like an unpaired lockdownd."""
+    udid = UDID
+
+    def handle(self):
+        import plistlib, struct
+        length = struct.unpack(">I", self.request.recv(4))[0]
+        request = plistlib.loads(self.request.recv(length))
+        assert request == {"Label": "sideloader", "Request": "GetValue", "Key": "UniqueDeviceID"}
+        body = plistlib.dumps({"Key": "UniqueDeviceID", "Request": "GetValue", "Value": self.udid})
+        self.request.sendall(struct.pack(">I", len(body)) + body)
+
+
+class DiscoveryTests(unittest.TestCase):
+    def test_lockdown_udid(self):
+        import socketserver, threading
+        server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), FakeLockdown)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.assertEqual(RELAY.lockdown_udid("127.0.0.1", server.server_address[1]), UDID)
+        # Nothing listening: not an iPhone.
+        self.assertIsNone(RELAY.lockdown_udid("127.0.0.1", 9, timeout=0.5))
+
+    def test_peers_matched_by_udid_and_cached(self):
+        asked = []
+        answers = {"100.106.194.227": UDID, "100.106.1.1": None}
+
+        def ask(ip):
+            asked.append(ip)
+            return answers[ip]
+
+        discovery = RELAY.NetbirdDiscovery(peers=lambda: list(answers), ask=ask, recheck=600)
+        discovery.scan(now=1000)
+        self.assertEqual(discovery.found(), {UDID.lower(): (UDID, "100.106.194.227")})
+        discovery.scan(now=1200)  # within recheck: not asked again
+        self.assertEqual(sorted(asked), ["100.106.1.1", "100.106.194.227"])
+        discovery.scan(now=1700)
+        self.assertEqual(len(asked), 4)
+        answers.pop("100.106.194.227")  # peer left NetBird
+        discovery.scan(now=1701)
+        self.assertEqual(discovery.found(), {})
+
+    def test_auto_address_needs_no_config_and_follows_typed_ones(self):
+        with tempfile.TemporaryDirectory() as folder:
+            discovery = types.SimpleNamespace(found=lambda: {UDID.lower(): (UDID, "100.106.194.227")})
+            empty = Path(folder) / "none.json"
+            static = RELAY.StaticDevices(str(empty), probe=lambda h: True, discovery=discovery)
+            static.refresh()
+            self.assertEqual(static.view(), [{"udid": UDID, "hosts": [], "auto_host": "100.106.194.227",
+                                              "reachable_host": "100.106.194.227", "in_use": True}])
+            typed = Path(folder) / "typed.json"
+            typed.write_text(json.dumps({"devices": [{"udid": UDID, "hosts": ["192.168.1.50"]}]}))
+            static = RELAY.StaticDevices(str(typed), probe=lambda h: True, discovery=discovery)
+            static.refresh()
+            row = static.view()[0]
+            self.assertEqual((row["hosts"], row["reachable_host"]), (["192.168.1.50"], "192.168.1.50"))
+            self.assertEqual(row["auto_host"], "100.106.194.227")

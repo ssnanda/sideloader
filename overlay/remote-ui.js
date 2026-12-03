@@ -14,13 +14,15 @@ function slRemoteBadge(ra) {
 }
 
 function slRemoteRoute(d) {
-  if (d.via_fixed && d.reachable) return ["ok", "Via fixed IP " + d.reachable_host];
+  const how = d.reachable_host && d.reachable_host === d.auto_host ? "Via NetBird " : "Via fixed IP ";
+  if (d.via_fixed && d.reachable) return ["ok", how + d.reachable_host];
   if (d.via_fixed) return ["warn", "Fixed IP answers; phone locked?"];
   if (d.reachable) return ["ok", "Mac reaches it (Wi-Fi/USB)"];
   if (d.listed) return ["warn", "Listed by Mac, not reachable"];
-  if (d.reachable_host) return ["ok", "Fixed IP answers " + d.reachable_host];
+  if (d.reachable_host) return ["ok", (d.reachable_host === d.auto_host ? "Found on NetBird " : "Fixed IP answers ") + d.reachable_host];
+  if (d.auto_host) return ["warn", "Found on NetBird, not answering"];
   if ((d.hosts || []).length) return ["warn", "No address answers"];
-  return ["", "Not set"];
+  return ["", "Not found on NetBird"];
 }
 
 function slRemoteView() {
@@ -42,7 +44,7 @@ function slRemoteView() {
     return `<div class="sl-ra-phone">
       <b>${esc(d.name || d.udid)}</b><span class="sl-ra-badge ${rl}">${esc(rt)}</span>
       <input class="fi" id="${esc(id)}" list="sl-nb-peers" autocomplete="off" spellcheck="false"
-        placeholder="iPhone NetBird IP, home Wi-Fi IP" value="${esc((d.hosts || []).join(", "))}">
+        placeholder="${d.auto_host ? "Found on NetBird: " + esc(d.auto_host) + " (nothing to enter)" : "Found automatically on NetBird; optional extra IPs"}" value="${esc((d.hosts || []).join(", "))}">
       <button type="button" class="cap" data-remote-save="${esc(d.udid)}">Save</button>
     </div>`;
   }).join("") || `<p class="sl-ra-hint">Add an iPhone first.</p>`;
@@ -58,7 +60,7 @@ function slRemoteView() {
     <details class="sl-ra-help"><summary>How it works</summary><ol>
       <li>NetBird on the Mac and the iPhone, same NetBird network.</li>
       <li>The iPhone was trusted on this Mac over USB once, with "Show this iPhone when on Wi-Fi" on.</li>
-      <li>Enter the iPhone's NetBird IP (from the peers list), optionally its home Wi-Fi IP. The first address that answers on port 62078 is used.</li>
+      <li>Nothing to enter: the Mac asks each NetBird peer for its device ID and matches it to your iPhones. Extra addresses (e.g. home Wi-Fi IP) are optional and tried first.</li>
       <li>On the same Wi-Fi the Mac reaches the iPhone directly; fixed addresses are only used when the Mac doesn't list it.</li>
       <li>Away from home, keep NetBird connected and the iPhone unlocked. iOS can pause NetBird in the background, so automatic renewals may wait.</li>
     </ol></details>
