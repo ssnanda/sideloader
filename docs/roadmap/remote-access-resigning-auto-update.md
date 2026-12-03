@@ -37,6 +37,24 @@ Technical feasibility gate.
 
 No remote installation automation should be enabled until this phase succeeds.
 
+### Remote pairing track (iOS 17+, approved 2026-12-03)
+
+Constraint: same-Wi-Fi and USB keep using the existing lockdown path unchanged; remote is a
+fallback only when macOS does not list the iPhone. No third-party code.
+
+Finding 2026-12-03: macOS's own CoreDevice (Xcode `devicectl`) already holds a remote-pairing
+tunnel to S (`authenticationType: manualPairing`, `transportType: localNetwork`,
+`tunnelState: connected`). If that tunnel also forms over NetBird, Apple's Mac does the pairing
+and encryption, and SideLoader only needs a service client over the tunnel.
+
+1. [ ] Test: does CoreDevice reach S over NetBird (unplugged, other network)?
+2. [ ] Mac relay: find S's CoreDevice tunnel address and its service list (RSD).
+3. [ ] Mac relay: install a provisioning profile through `com.apple.misagent.shim.remote`.
+4. [ ] Wire profile-only renewal to use it when the phone is away.
+5. [ ] Full app install over the tunnel (AFC + installation_proxy shims).
+6. [ ] UI: "Remote (NetBird)" route and status.
+7. [ ] Fallback if CoreDevice doesn't work over NetBird: native pairing + tunnel (large).
+
 ## Phase 2 — Remote dashboard
 
 - [ ] Display connected and previously paired iPhones.
