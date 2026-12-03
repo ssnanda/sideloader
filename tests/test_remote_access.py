@@ -175,6 +175,31 @@ class RelayNetbirdTests(unittest.TestCase):
         status = RELAY.netbird_status(paths=(sys.executable,), runner=runner)
         self.assertEqual((status["state"], status["ip"], status["peers"]), ("NeedsLogin", "", []))
 
+    def test_idle_peer_is_pinged_once_per_cooldown(self):
+        calls = []
+        status = RELAY.summarize_netbird({**self.SAMPLE, "peers": {"details": [
+            {"fqdn": "iphone.nb", "netbirdIp": "100.92.1.9", "status": "Idle"},
+            {"fqdn": "online.nb", "netbirdIp": "100.92.1.10", "status": "Connected"},
+            {"fqdn": "outside.nb", "netbirdIp": "192.168.1.9", "status": "Idle"},
+        ]}})
+        attempts = {}
+        runner = lambda *a, **k: calls.append((a, k))
+        self.assertEqual(RELAY.wake_netbird_peers(status, attempts, now=1000,
+                                                  paths=(sys.executable,), runner=runner), 1)
+        self.assertEqual(calls[0][0][0], [sys.executable, "-c", "1", "-W", "1000", "100.92.1.9"])
+        self.assertEqual(RELAY.wake_netbird_peers(status, attempts, now=1100,
+                                                  paths=(sys.executable,), runner=runner), 0)
+        self.assertEqual(RELAY.wake_netbird_peers(status, attempts, now=1300,
+                                                  paths=(sys.executable,), runner=runner), 1)
+
+    def test_wake_requires_connected_netbird_and_safe_ip(self):
+        runner = lambda *a, **k: self.fail("ping should not run")
+        self.assertEqual(RELAY.wake_netbird_peers({"state": "NeedsLogin", "peers": []},
+                                                  paths=(sys.executable,), runner=runner), 0)
+        self.assertEqual(RELAY.wake_netbird_peers(
+            {"state": "Connected", "peers": [{"ip": "evil host; ping", "connected": False}]},
+            paths=(sys.executable,), runner=runner), 0)
+
     def test_static_view_reports_answering_address(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "static.json"

@@ -19,6 +19,8 @@ How it works (the protocol Xcode and AltKeeper use):
 4. Open Apple's tunnel; inside it the phone offers its services (profiles, app install) as if on USB.
 
 Findings so far:
+- [x] Wake idle NetBird peers from the macOS relay with one rate-limited ICMP ping, then refresh
+  their displayed connection state (2026-12-03).
 - [x] macOS's own CoreDevice (`xcrun devicectl`) pairs with S and tunnels on the local network,
   but **not over NetBird**: it finds phones by Bonjour, which NetBird doesn't carry. No shortcut.
 - [x] Neither the Mac's Python nor the container has a crypto library, so the crypto is written in

@@ -101,6 +101,7 @@ The iPhone no longer needs the cable once the Mac can see it on Wi-Fi.
 
 What does work:
 - **Dashboard over NetBird:** Apps → **Remote access** shows this Mac's NetBird IP and name, the dashboard URL (`http://<mac-netbird-ip>:38080`) and the NetBird peers. The relay reads these with `netbird status --json` (read-only) and passes on only IPs, names and connection state.
+- **Lazy peer wake-up:** when that status poll finds an idle NetBird peer, the Mac relay sends one ICMP ping to its NetBird IP and refreshes the status. Failed wake-ups are limited to one attempt per peer every five minutes.
 - **True connection type:** Step 1 and the panel show each iPhone as **USB cable**, **Wi-Fi \<address\>** or **Fixed IP \<address\>**, read from macOS usbmuxd. The container itself sees every phone as "USB" because the relay tunnels Wi-Fi phones.
 - **Local fixed addresses:** if macOS stops listing an iPhone that is still on the Wi-Fi, the relay reaches it at an address saved in the panel, stored in `build/sideloop/data/static-devices.json`. An address counts as answering only if lockdown replies.
 

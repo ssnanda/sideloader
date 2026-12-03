@@ -22,6 +22,7 @@ A phone that macOS usbmuxd lists is always reached the normal way.
 from __future__ import annotations
 
 import argparse
+import ipaddress
 import json
 import os
 import plistlib
@@ -230,6 +231,9 @@ class LanDiscovery:
 # summary: this Mac's NetBird IP/name and its peers (e.g. the iPhone's IP).
 NETBIRD_PATHS = ("/usr/local/bin/netbird", "/opt/homebrew/bin/netbird",
                  "/Applications/NetBird.app/Contents/MacOS/netbird")
+PING_PATHS = ("/sbin/ping", "/usr/sbin/ping", "/bin/ping", "/usr/bin/ping")
+NETBIRD_NETWORK = ipaddress.ip_network("100.64.0.0/10")
+NETBIRD_WAKE_COOLDOWN = 300
 
 
 def _clean_ip(value) -> str:
@@ -269,6 +273,46 @@ def netbird_status(paths=NETBIRD_PATHS, runner=subprocess.run):
     return summarize_netbird(data) if isinstance(data, dict) else None
 
 
+def wake_netbird_peers(status: dict | None, attempts: dict[str, float] | None = None,
+                       now: float | None = None, cooldown: int = NETBIRD_WAKE_COOLDOWN,
+                       paths=PING_PATHS, runner=subprocess.run) -> int:
+    """Ping idle NetBird peers once so lazy connections establish on demand.
+
+    Only literal addresses in NetBird's CGNAT range are accepted. ``attempts`` prevents an
+    unreachable or sleeping phone from being pinged on every status refresh.
+    """
+    if not status or status.get("state") != "Connected":
+        return 0
+    exe = next((path for path in paths if os.access(path, os.X_OK)), None)
+    if exe is None:
+        return 0
+    attempts = attempts if attempts is not None else {}
+    now = time.time() if now is None else now
+    count = 0
+    current = set()
+    for peer in status.get("peers") or []:
+        ip = _clean_ip(peer.get("ip")) if isinstance(peer, dict) else ""
+        try:
+            address = ipaddress.ip_address(ip)
+        except ValueError:
+            continue
+        if address not in NETBIRD_NETWORK:
+            continue
+        current.add(ip)
+        if peer.get("connected") or now - attempts.get(ip, 0) < cooldown:
+            continue
+        attempts[ip] = now
+        try:
+            runner([exe, "-c", "1", "-W", "1000", ip], stdout=subprocess.DEVNULL,
+                   stderr=subprocess.DEVNULL, timeout=5, check=False)
+            count += 1
+        except (OSError, subprocess.SubprocessError):
+            pass
+    for ip in set(attempts) - current:
+        attempts.pop(ip, None)
+    return count
+
+
 class HostStatus(threading.Thread):
     """Every interval, write which iPhones usbmuxd lists and which it dropped."""
 
@@ -276,6 +320,7 @@ class HostStatus(threading.Thread):
         super().__init__(daemon=True)
         self.unix_socket_path, self.path, self.interval = unix_socket_path, path, interval
         self.static = static
+        self.netbird_wake_attempts: dict[str, float] = {}
         # Wi-Fi MAC -> udid (lower); LanDiscovery reads it.
         self.known = {k: v for k, v in (self._load().get("wifi_macs") or {}).items() if MAC.match(k)}
 
@@ -302,6 +347,10 @@ class HostStatus(threading.Thread):
                 if self.static is not None:
                     self.static.listed = set(listed)
                 macs = announced_macs()
+                netbird = netbird_status()
+                if wake_netbird_peers(netbird, self.netbird_wake_attempts):
+                    # The ping establishes a lazy tunnel; publish the resulting peer state.
+                    netbird = netbird_status()
                 status = {
                     "updated": int(time.time()),
                     "listed": sorted(listed),
@@ -312,7 +361,7 @@ class HostStatus(threading.Thread):
                     "mapped": sorted(set(known.values())),
                     "wifi_macs": known,
                     "connections": connections(devices),
-                    "netbird": netbird_status(),
+                    "netbird": netbird,
                     "static": self.static.view(listed) if self.static is not None else [],
                 }
                 directory = os.path.dirname(self.path)
