@@ -40,6 +40,7 @@ class RetryGuardTests(unittest.TestCase):
         patcher = (Path(__file__).resolve().parents[1] / "overlay" / "patch-retry-guard.py").read_text()
         self.assertIn("patch-one-attempt.py later upgrades this block", patcher)
         self.assertIn("if (( rc == 0 )) && verify_completed_install; then", patcher)
+        self.assertIn("or 'if verify_completed_install; then' in _shell_text", patcher)
         self.assertIn("unrecognized existing STAGE 4 block", patcher)
 
     def test_repeat_build_normalizes_guard_before_remote_signing_branch(self):

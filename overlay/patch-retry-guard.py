@@ -131,6 +131,7 @@ else:
       'if (( rc == 0 )) && [[ "$(app_state)" == installed ]] && stamp_success; then'
       in _shell_text
       or 'if (( rc == 0 )) && verify_completed_install; then' in _shell_text
+      or 'if verify_completed_install; then' in _shell_text
   )
   if _shell_text.count(stage_four) != 1 or not supported_verification:
     sys.exit("Signing safety patch installation verification: unrecognized existing STAGE 4 block")
