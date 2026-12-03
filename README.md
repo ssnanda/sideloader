@@ -1,4 +1,89 @@
-undefined
+# SideLoader (self-hosted)
+
+A self-hosted manager that signs, installs and renews sideloaded iPhone apps with a **free Apple ID**, over USB or Wi-Fi, from a Docker container on **macOS or Ubuntu**. It also installs Android APKs over ADB. It uses the MIT-licensed [Sideloop](https://github.com/filippofinke/sideloop) backend with a patched [AltServer-Linux NG](https://github.com/jaakkopalvaila/AltServer-Linux/tree/ng), and adds an AltStore JSON source browser. You don't need AltStore or SideStore on the iPhone.
+
+**Project:** https://github.com/ssnanda/sideloop  •  **Dashboard:** `http://SERVER-IP:38080`  •  **Sources:** `http://SERVER-IP:38080/sources`
+
+## Three no-argument scripts
+
+| Script | Default behavior |
+|---|---|
+| `./bin/pull-latest.sh` | **stash → pull --rebase → restore**, untracked edits included. `-f` explicitly replaces local work but leaves the ignored `build/` folder untouched. |
+| `./bin/bump-version.sh` | **patch/minor/major/build/custom/no-bump** menu. Versions are `X.Y.Z+B` in `VERSION`, and the highest published Git tag is the version floor. **Enter = patch**, **Enter = commit and push** with `[skip ci]`. After pushing a new version it creates the matching **GitHub release** (tag `vX.Y.Z`, notes from commits since the previous tag) with the GitHub CLI (`gh`). Supports `--no-push`, `--yes`, `--no-bump`. |
+| `./bin/build-docker.sh` | Checks prerequisites, downloads Sideloop to the ignored `build/sideloop/` if absent, applies and validates the overlays, then builds and starts Docker. On macOS it also (re)installs the USB relay. `--no-start` builds only; `--open` opens the dashboard; `--logs` follows logs. |
+
+Run the build script again after source updates. Runtime state lives in the **ignored** `build/sideloop/data/` and is never committed: Apple password, pairing data, IPA files.
+
+## Workflow and local build isolation
+
+- **Pull:** by default, staged, unstaged and untracked edits are preserved with an autostash, the current branch is rebased, and the edits are restored. On conflicts it stops rather than overwrite. `-f` intentionally discards local changes and unpushed commits; ignored Docker build data remains.
+- **Bump:** fetches and rebases against the remote branch before pushing, then tags and publishes the GitHub release. If `gh` is missing or the release step fails, the push still stands and the script prints the exact `gh release create` command to retry.
+- **Build:** fetches no SideLoader GitHub changes and publishes no Docker image. Upstream Sideloop code, container data, phone pairing, settings and the IPA cache stay in `build/sideloop/`, never on GitHub.
+
+## First install on Ubuntu
+
+1. Install Docker Engine with the Docker Compose v2 plugin, `git` and `python3`. Make sure your user can run Docker.
+2. Clone the repository and run `./bin/build-docker.sh`.
+3. Open `http://localhost:38080` and set a strong dashboard password **before** entering any Apple ID credentials.
+4. Connect the iPhone by USB, tap **Trust**, follow the pairing steps in the dashboard, and use a dedicated Apple ID with 2FA.
+5. Add apps from **Sources** (an AltStore source JSON URL), or import an IPA.
+6. After the first install, unplug the phone and check Wi-Fi discovery and renewal.
+
+## First install on macOS
+
+1. Install Docker Desktop **4.34+**, `git` and `python3`. The built-in Python USB relay needs no `socat` or Homebrew.
+2. In Docker Desktop, open **Settings → Resources → Network → Enable host networking** and restart Docker Desktop. Enable launch at login and keep the Mac awake when renewals are due.
+3. Clone the repository and run `./bin/build-docker.sh`. It installs a LaunchAgent relay that forwards macOS `usbmuxd` on `127.0.0.1:27015` into the container.
+4. Connect the iPhone over USB, trust the Mac, and in Finder turn on **Show this iPhone when on Wi-Fi**. Then follow the dashboard steps.
+
+## Dashboard
+
+- **Top tabs:** **Apps** and **Sources**, an **Apple / Android** switch, and **Settings**.
+- **Apps steps:**
+  1. **Connect your iPhone:** each phone shows its real path, **USB cable** or **Wi-Fi \<address\>**.
+  2. **Apple Account**
+  3. **Apps:** per-device inventory, install, re-sign, automatic renewal.
+- **Below the steps:** **System** (versions, diagnostics) and **Remote access** (NetBird details, peers, connection per iPhone).
+- **Activity** is a bar along the bottom. Click it to open; click it again or press **Esc** to close. It opens by itself while a job runs.
+- **Renewal:** an unchanged, already-installed app is renewed **profile-only**, with fresh provisioning profiles and no re-sign or reinstall (about 8 s). A manual single-app **Re-sign** always reinstalls.
+
+## What “AltStore JSON source” means here
+
+- **Reuse an existing JSON source URL**; no change to its `.ipa` hosting or `downloadURL` is needed.
+- Standard AltStore `apps[]` entries are supported, with `bundleIdentifier` and either a top-level `downloadURL` or a `versions[]` list. Android entries use an `android` object (see below).
+- **Install** imports the IPA to the local server, checks its bundle ID and starts signing and installation.
+- Renewals use the **locally cached IPA**. Automatic app updates from sources can be enabled per app.
+- HTTPS public URLs are allowed by default. For LAN-hosted JSON or IPAs, set `ALLOW_HTTP_SOURCES=1` and/or `ALLOW_PRIVATE_SOURCE_URLS=1` in `build/sideloop/.env` and rebuild. **Private URLs increase SSRF exposure.**
+
+## Networking
+
+- **Ports:**
+  - The dashboard listens on TCP **38080**.
+  - The macOS relay listens only on loopback TCP 27015.
+  - Linux uses host networking; macOS uses Docker Desktop host networking plus the relay.
+- **Anisette:** data comes from `ANISETTE_SERVER`, which defaults to `https://new.ani.sidestore.io`.
+- **Access:** protect the dashboard with its password and **never port-forward 38080**. For remote dashboard access use a private VPN such as NetBird (see below).
+
+Compose commands (from the project folder):
+
+- Ubuntu: `docker compose -f build/sideloop/docker-compose.yml -f deploy/ubuntu-host.yml ...`
+- macOS: `docker compose -f build/sideloop/docker-compose.yml -f deploy/mac-host.yml ...`
+
+Append `ps`, `logs -f`, `down` or `up -d --build`. On macOS the relay is managed by `bin/lib/macos-relay.sh install|uninstall`.
+
+## Constraints and transparency
+
+- **No bypass** of Apple signing requirements. A free Apple ID has **7-day** provisioning profiles and **up to three active apps per device**; extensions use additional App IDs. Automatic renewal is best-effort, **not permanent signing**.
+- **Renewal timing:** a renewal needs the iPhone reachable on the **Mac's local network or USB**, and normally unlocked. iOS refuses the install protocol over a VPN such as NetBird (tested December 2026).
+- **iOS changes:** Apple can change its device interfaces. If the signing identity or bundle ID changes, a reinstall may not keep app data. Keep backups.
+- **Credentials:** Sideloop and AltServer-Linux receive your Apple ID credentials. Use a separate Apple ID.
+- **Upstream checkout:** `bin/build-docker.sh` **never silently updates** the upstream Sideloop checkout; review it before updating.
+
+## Licensing
+
+SideLoader's own files are MIT licensed (see `LICENSE`). The Sideloop backend is MIT; other upstream dependencies keep their own licenses.
+
+# Feature notes
 
 ## iPhone over Wi-Fi on macOS
 
@@ -8,7 +93,7 @@ The iPhone no longer needs the cable once the Mac can see it on Wi-Fi.
 - **What changed:** `bin/lib/usbmux-relay.py` now presents Wi-Fi iPhones to the container as devices reached through the Mac's own tunnel. That's the same `Connect` path a cable uses. After a successful connection the relay passes bytes through untouched. When a phone is on both cable and Wi-Fi, the cable is listed.
 - **Requirements:** the phone has been trusted over USB once, **Show this iPhone when on Wi-Fi** is on in Finder, and the phone is unlocked or awake on the same network. `./bin/build-docker.sh` reinstalls the relay LaunchAgent, so the change applies on the next build.
 - **Turning it off:** pass `--usb-only` to the relay.
-- **Display:** the container can't tell cable from Wi-Fi, so SideLoader may label a Wi-Fi connection as USB.
+- **Display:** the container sees every relayed phone as USB, so the relay reports the real type and address to SideLoader, which shows **USB cable** or **Wi-Fi \<address\>**.
 
 ## Remote access over NetBird (macOS)
 

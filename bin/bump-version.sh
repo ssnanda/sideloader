@@ -200,4 +200,30 @@ if [[ "$DO_PUSH" == true ]]; then
   fi
   git push origin "HEAD:$BRANCH"
   echo "Pushed version to origin/$BRANCH. Run ./bin/build-docker.sh to rebuild locally."
+  # GitHub Releases used to come from the retired Companion IPA workflow (removed in d897c81),
+  # so nothing created them after v0.2.29. Tag and release here, from the commit just pushed.
+  # latest_tag() reads these tags as the next release baseline.
+  if [[ "$NO_BUMP" != true ]]; then
+    TAG="v${NEXT_VERSION%+*}"
+    if git ls-remote --exit-code --tags origin "refs/tags/$TAG" >/dev/null 2>&1; then
+      echo "Tag $TAG already on GitHub; release not created." >&2
+    elif ! command -v gh >/dev/null 2>&1; then
+      echo "GitHub CLI (gh) not found; pushed without a GitHub release for $TAG." >&2
+    else
+      PREVIOUS="$LATEST"
+      if [[ -n "$PREVIOUS" ]] && git rev-parse -q --verify "refs/tags/v$PREVIOUS" >/dev/null; then
+        NOTES="$(git log --no-merges --format='- %s' "v$PREVIOUS..HEAD" | sed 's/ \[skip ci\]$//')"
+      else
+        NOTES="$(git log --no-merges -20 --format='- %s' | sed 's/ \[skip ci\]$//')"
+      fi
+      if gh release create "$TAG" --target "$(git rev-parse HEAD)" \
+           --title "$APP_NAME $NEXT_VERSION" --notes "${NOTES:-Release $NEXT_VERSION}"; then
+        git fetch -q origin "refs/tags/$TAG:refs/tags/$TAG" || true
+        echo "GitHub release $TAG created."
+      else
+        echo "Warning: pushed, but creating GitHub release $TAG failed; retry with:" >&2
+        echo "  gh release create $TAG --target $(git rev-parse HEAD) --title '$APP_NAME $NEXT_VERSION' --generate-notes" >&2
+      fi
+    fi
+  fi
 fi
