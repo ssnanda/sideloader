@@ -18,7 +18,7 @@ class ThemeTests(unittest.TestCase):
             overlay.mkdir()
             shutil.copy(ROOT / "overlay" / "theme.css", overlay)
             page = root / "sideloop" / "index.html"
-            page.write_text("<style>\n.a{}\n</style>")
+            page.write_text("<head><style>\n.a{}\n</style>\n</head><body></body>")
             cmd = [sys.executable, str(PATCH), str(root), str(overlay)]
             subprocess.run(cmd, check=True, capture_output=True)
             first = page.read_text()
@@ -33,6 +33,27 @@ class ThemeTests(unittest.TestCase):
             self.assertEqual(updated.count("SideLoader theme v1 start"), 1)
             self.assertIn("#abcdef", updated)
             self.assertLess(updated.index(".later{}"), updated.index("SideLoader theme v1 start"))
+
+    def test_ignores_style_markup_inside_javascript_template(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root, overlay = Path(temp) / "up", Path(temp) / "overlay"
+            (root / "sideloop").mkdir(parents=True)
+            overlay.mkdir()
+            shutil.copy(ROOT / "overlay" / "theme.css", overlay)
+            page = root / "sideloop" / "index.html"
+            page.write_text(
+                '<head><style>.main{}</style>\n</head><body><script>'
+                'const popup = `<style>.popup{}</style>`;'
+                '</script></body>'
+            )
+            subprocess.run(
+                [sys.executable, str(PATCH), str(root), str(overlay)],
+                check=True, capture_output=True
+            )
+            updated = page.read_text()
+            self.assertEqual(updated.count("SideLoader theme v1 start"), 1)
+            self.assertLess(updated.index("SideLoader theme v1 start"), updated.index("</head>"))
+            self.assertIn('`<style>.popup{}</style>`', updated)
 
     def test_build_applies_theme_last(self):
         build = (ROOT / "bin" / "build-docker.sh").read_text()

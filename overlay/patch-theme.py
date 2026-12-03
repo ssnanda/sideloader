@@ -18,7 +18,11 @@ if START in page:
     if page.count(START) != 1 or page.count(END) != 1:
         sys.exit("Theme patch: existing theme block is damaged")
     page = page[:page.index(START)] + page[page.index(END) + len(END):]
-if page.count("</style>") != 1:
-    sys.exit("Theme patch: stylesheet boundary changed")
-index.write_text(page.replace("</style>", css + "</style>", 1))
+if page.count("</head>") != 1:
+    sys.exit("Theme patch: document head boundary changed")
+head_end = page.index("</head>")
+style_end = page.rfind("</style>", 0, head_end)
+if style_end < 0 or page[style_end + len("</style>"):head_end].strip():
+    sys.exit("Theme patch: main stylesheet boundary changed")
+index.write_text(page[:style_end] + css + page[style_end:])
 print("Full-width color theme applied (repeatable).")
