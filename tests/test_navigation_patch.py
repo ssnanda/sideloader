@@ -84,6 +84,22 @@ function wire() {
 </body></html>'''
 
 class NavigationTests(unittest.TestCase):
+  def test_embedded_popup_body_does_not_confuse_document_boundary(self):
+    with tempfile.TemporaryDirectory() as temp:
+      package=Path(temp)/'sideloop'
+      package.mkdir()
+      page=package/'index.html'
+      page.write_text(INDEX.replace(
+        '</script>\n<a id="minisideload-link"',
+        'const popup = `<body><p>Popup</p></body>`;\n</script>\n<a id="minisideload-link"', 1))
+      args=[sys.executable,str(PATCH),temp,str(OVERLAY)]
+      subprocess.run(args,check=True,capture_output=True,text=True)
+      out=page.read_text()
+      self.assertIn('`<body><p>Popup</p></body>`',out)
+      self.assertEqual(out.count('id="sideloader-diag-panel"'),1)
+      subprocess.run(args,check=True,capture_output=True,text=True)
+      self.assertEqual(out,page.read_text())
+
   def test_patch_is_repeatable_and_mobile_responsive(self):
     with tempfile.TemporaryDirectory() as temp:
       package=Path(temp)/'sideloop'

@@ -26,10 +26,11 @@ if old_diag != -1:
 
 
 def save():
-    if source.count('</body>') != 1:
+    boundary = re.search(r'</body>\s*</html>\s*\Z', source)
+    if not boundary:
         sys.exit('Cannot safely insert diagnostics')
     widget = (overlays / 'diagnostics-ui.html').read_text()
-    index.write_text(source.replace('</body>', widget + '\n</body>', 1))
+    index.write_text(source[:boundary.start()] + widget + '\n' + source[boundary.start():])
 
 
 MARKER = '/* SideLoader streamlined navigation and setup steps */'

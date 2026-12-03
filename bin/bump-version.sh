@@ -82,8 +82,8 @@ Choose release type:
   2) minor  ($(bump_version "$base" minor))
   3) major  ($(bump_version "$base" major))
   4) build  ($(bump_version "$current" build))
-  5) custom version
-  6) no bump (keep $current)
+  5) no bump (keep $current)
+  6) custom version
 MENU
     read -r -p 'Enter choice (1-6, default=1): ' choice || choice=''
     case "${choice:-1}" in
@@ -91,12 +91,12 @@ MENU
       2|minor|m) bump_version "$base" minor; return ;;
       3|major|M) bump_version "$base" major; return ;;
       4|build|b) bump_version "$current" build; return ;;
-      5|custom|c)
+      5|none|no-bump|n) echo '__NO_BUMP__'; return ;;
+      6|custom|c)
         read -r -p 'Enter version X.Y.Z+B: ' custom
         validate_version "$custom"
         echo "$custom"
         return ;;
-      6|none|no-bump|n) echo '__NO_BUMP__'; return ;;
       *) echo 'Choose 1-6.' >&2 ;;
     esac
   done
