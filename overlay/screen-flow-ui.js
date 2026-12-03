@@ -8,6 +8,12 @@ function slScreen(mode,data={}) {
 }
 function slHome(){slFlow=null;slFlowError="";slOtpWasVisible=false;lastPage=null;render();loadLogs();}
 function slMessage(title,message){slScreen("message",{title,message});}
+// Esc closes the Activity panel (a running job keeps going; click Activity to reopen it).
+document.addEventListener("keydown",e=>{
+  if(e.key!=="Escape"||!slRailOpen)return;
+  slRailOpen=false;lastPage=null;render();
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+});
 function slInstall(app,udid,installed=false){
   if(!app||!udid)return slMessage("Select an iPhone","Choose an iPhone and an app first.");
   if(S.job?.running||S.watcher?.running)return slMessage("Task in progress","Finish the current task before installing another app.");

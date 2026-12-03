@@ -89,14 +89,18 @@
 .sl-system .cell{min-height:36px;padding:6px 14px;font-size:14px}
 .sl-system .foot{margin:5px 14px 0;font-size:12px}
 
-/* Activity rail */
-.sl-activity-rail{background:var(--cell);border-color:var(--sep)}
-.sl-rail-tab{background:linear-gradient(180deg,#7431e0,#c81e78);color:#fff}
-
-@media(min-width:701px){
-  .page{padding-right:calc(var(--sl-rail) + 12px)}
-  .sl-activity-rail{top:44px;bottom:0;width:var(--sl-rail);grid-template-columns:var(--sl-rail) minmax(0,1fr);border-radius:0}
-  .sl-rail-tab{padding:14px 4px}
+/* Activity dock: a bar along the bottom that opens upward (click; it also opens for a running job). */
+.sl-activity-rail,.sl-activity-rail:hover,.sl-activity-rail:focus-within{left:0;right:0;top:auto;bottom:0;width:auto;height:var(--sl-rail);max-height:none;grid-template-columns:none;grid-template-rows:var(--sl-rail) minmax(0,1fr);background:var(--cell);border:0;border-top:1px solid var(--sep);border-radius:0;box-shadow:0 -8px 24px rgba(20,32,55,.12);transition:height .2s ease}
+.sl-activity-rail.open{width:auto;height:min(60dvh,560px)}
+.sl-rail-tab{flex-direction:row;justify-content:center;align-items:center;gap:8px;padding:0 14px;background:linear-gradient(90deg,#7431e0,#c81e78);color:#fff}
+.sl-rail-tab span:last-child{writing-mode:horizontal-tb;transform:none}
+.sl-rail-icon{font-size:18px}
+.sl-rail-panel{width:auto;max-width:none;padding:12px 16px;overflow:auto}
+.page::after{content:"";display:block;height:calc(var(--sl-rail) + 12px)}
+@media(max-width:899px){
+  /* Sits just above the bottom tab bar. */
+  .sl-activity-rail,.sl-activity-rail:hover,.sl-activity-rail:focus-within{bottom:72px}
+  .sl-activity-rail.open{height:min(60dvh,520px)}
 }
 
 @media(min-width:900px){
@@ -114,7 +118,7 @@
   .large{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
   .page>.setup-heading{display:none}
 
-  .page{max-width:none;margin:0;padding:10px calc(var(--sl-rail) + 10px) 10px 10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
+  .page{max-width:none;margin:0;padding:10px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:start}
   .page>*{grid-column:1/-1;margin:0}
   /* iPhone and Apple Account sit side by side until one is opened. */
   .page:not(:has(>.setup-step:not([data-step="3"])[open]))>.setup-step:not([data-step="3"]):has(~.setup-step[data-step="3"]){grid-column:auto}
