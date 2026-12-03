@@ -86,6 +86,8 @@
     singleAppSigning(app, udid, installed);
   });
   on("sideloader-device-app-scan", "onclick", () => {
+    slScanLogUntil = Date.now() + 120000;
+    slShowActivity();
     slRescanPhones();
     slScanNext();
   });

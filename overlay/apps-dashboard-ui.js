@@ -3,6 +3,13 @@
 // them; deviceAppBusy is the phone being read (the server reads one at a time).
 const slPhones = {};
 let deviceAppRows = [], deviceAppScannedFor = null, deviceAppBusy = "";
+// Until this time, phone app scans are written to Activity (set by the Scan iPhones button).
+let slScanLogUntil = 0;
+// Open the Activity dock (if closed) and show the latest lines; the scan buttons log there.
+function slShowActivity() {
+  if (!slRailOpen) { slRailOpen = true; lastPage = null; render(); }
+  loadLogs();
+}
 let appAddOpen = location.hash === "#apps-add";
 let sourceCatalog = [], sourceCatalogError = "", sourceCatalogBusy = false;
 let sourceCatalogLoaded = false;
@@ -593,7 +600,8 @@ async function scanDeviceApps(udid) {
   const signatures = slSignatures(udid);
   render();
   try {
-    const r = await api("/api/device/apps?device=" + encodeURIComponent(udid));
+    const logged = Date.now() < slScanLogUntil;
+    const r = await api("/api/device/apps?device=" + encodeURIComponent(udid) + (logged ? "&log=1" : ""));
     slPhones[udid] = {rows:r.apps || [], ids:r.app_ids || [], at:Date.now(), error:"", stale:false, signatures};
     deviceAppScannedFor = udid;
   } catch (e) {
@@ -602,6 +610,7 @@ async function scanDeviceApps(udid) {
     deviceAppRows = Object.values(slPhones).flatMap(scan => scan.rows);
     deviceAppBusy = "";
     render();
+    if (Date.now() < slScanLogUntil) loadLogs();
     if (!sourceCatalogLoaded && !sourceCatalogBusy) await loadSourceCatalog();
     else queueMicrotask(() => slMaybeAutoUpdate());
   }
