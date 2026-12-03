@@ -30,6 +30,21 @@ class DeviceAppInventoryTests(unittest.TestCase):
         self.assertEqual(len(apps),1)
         self.assertEqual(apps[0]['name'],'TapTether')
 
+    def test_inventory_keeps_safe_reported_details(self):
+        apps=lib.parse_apps(plistlib.dumps([{
+            'CFBundleIdentifier':BUNDLE,'CFBundleName':'Detailed App',
+            'MinimumOSVersion':'17.0','StaticDiskUsage':1048576,
+            'DynamicDiskUsage':2048,'UIFileSharingEnabled':True,
+            'CFBundleSupportedPlatforms':['iPhoneOS'],'Container':'/private/secret'
+        }]))
+        details=apps[0]['details']
+        self.assertEqual(details['minimum_os_version'],'17.0')
+        self.assertEqual(details['app_size_bytes'],1048576)
+        self.assertEqual(details['data_size_bytes'],2048)
+        self.assertTrue(details['file_sharing_enabled'])
+        self.assertEqual(details['supported_platforms'],['iPhoneOS'])
+        self.assertNotIn('Container',details)
+
     def test_missing_inventory_never_claims_no_apps(self):
         with self.assertRaises(RuntimeError):lib.parse_apps(b'No iPhone online')
         with patch.object(lib,'_exec',return_value=subprocess.CompletedProcess([],1,stdout=b'',stderr=b'Offline')):

@@ -16,6 +16,41 @@ BUNDLE = re.compile(r"^[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+$")
 MAX_OUTPUT = 8 * 1024 * 1024
 _MUTEX = threading.Lock()
 
+# InstallationProxy varies by iOS version. Keep every useful, non-secret
+# scalar it commonly reports, but do not expose paths, containers or account
+# identifiers. Missing values remain explicitly unavailable in the UI.
+DETAIL_FIELDS = {
+    'ApplicationType': 'application_type',
+    'CFBundleExecutable': 'executable',
+    'CFBundlePackageType': 'package_type',
+    'CFBundleDevelopmentRegion': 'development_region',
+    'MinimumOSVersion': 'minimum_os_version',
+    'DTPlatformName': 'platform_name',
+    'DTPlatformVersion': 'platform_version',
+    'DTSDKName': 'sdk_name',
+    'DTXcode': 'xcode_build',
+    'SignerIdentity': 'signer_identity',
+    'SignerIdentityName': 'signer_identity_name',
+    'InstallDate': 'install_date',
+    'PurchaseDate': 'purchase_date',
+    'StaticDiskUsage': 'app_size_bytes',
+    'DynamicDiskUsage': 'data_size_bytes',
+    'UIFileSharingEnabled': 'file_sharing_enabled',
+    'BetaReportsActive': 'beta_reports_active',
+    'IsUpgradeable': 'upgradeable',
+}
+
+
+def _safe_detail(value):
+    if isinstance(value, (str, int, float, bool)):
+        return value if not isinstance(value, str) else value[:500]
+    if isinstance(value, datetime.datetime):
+        return value.isoformat()
+    if isinstance(value, (list, tuple)):
+        values = [_safe_detail(item) for item in value[:32]]
+        return [item for item in values if item is not None]
+    return None
+
 
 def _exec(args, timeout=30):
     return subprocess.run(args, capture_output=True, timeout=timeout, check=False)
@@ -62,9 +97,21 @@ def parse_apps(data):
         name = row.get('CFBundleDisplayName') or row.get('CFBundleName') or bundle
         version = row.get('CFBundleShortVersionString') or ''
         build = row.get('CFBundleVersion') or ''
+        details = {}
+        for source, target in DETAIL_FIELDS.items():
+            value = _safe_detail(row.get(source))
+            if value is not None:
+                details[target] = value
+        families = _safe_detail(row.get('UIDeviceFamily'))
+        platforms = _safe_detail(row.get('CFBundleSupportedPlatforms'))
+        if families:
+            details['device_families'] = families
+        if platforms:
+            details['supported_platforms'] = platforms
         found[bundle] = {'bundle_id': bundle, 'name': str(name)[:160],
                          'version': str(version)[:64], 'build': str(build)[:64],
-                         'origin': _origin(row), 'installed': True}
+                         'origin': _origin(row), 'installed': True,
+                         'details': details}
     return sorted(found.values(), key=lambda x: (x['name'].lower(), x['bundle_id']))
 
 

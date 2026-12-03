@@ -273,6 +273,19 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('.sl-app-update-hint {color:var(--red)!important', css)
         self.assertIn('.sl-update-badge {background:var(--red)', css)
 
+    def test_full_installed_app_inventory_opens_with_exports(self):
+        ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
+        wire=(ROOT/'overlay'/'apps-dashboard-wire.js').read_text()
+        self.assertIn('id="sideloader-all-installed-apps"',ui)
+        self.assertIn('function slOpenInstalledApps()',ui)
+        self.assertIn('window.open("", "_blank")',ui)
+        self.assertIn('Export JSON',ui)
+        self.assertIn('Export CSV',ui)
+        self.assertIn('Copy for Claude / Codex',ui)
+        self.assertIn('Last used',ui)
+        self.assertIn('Data stored',ui)
+        self.assertIn('on("sideloader-all-installed-apps", "onclick", slOpenInstalledApps)',wire)
+
     def test_resign_all_starts_background_job_without_confirmation(self):
         ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
         wire=(ROOT/'overlay'/'apps-dashboard-wire.js').read_text()

@@ -89,6 +89,7 @@
     slRescanPhones();
     slScanNext();
   });
+  on("sideloader-all-installed-apps", "onclick", slOpenInstalledApps);
   on("sideloader-check-app-updates", "onclick", () => loadSourceCatalog());
   on("sl-update-every", "onchange", e =>
     act(() => api("/api/settings", {json:{update_minutes:Number(e.target.value)}})));
