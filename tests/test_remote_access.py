@@ -303,7 +303,7 @@ class ConnectionTypeTests(unittest.TestCase):
                 {"udid": "00008000-0000000000000001", "name": "J", "live": None}])
             state = App().state()
             got = {d["name"]: d["connection"] for d in state["registered"]}
-            self.assertEqual(got, {"S": {"type": "Wi-Fi", "address": "2600::1"},
+            self.assertEqual(got, {"S": {"type": "Same Wi-Fi", "address": "2600::1"},
                                    "M": {"type": "NetBird", "address": "100.106.1.2"},
                                    "J": None})
 
@@ -317,3 +317,19 @@ class ConnectionTypeTests(unittest.TestCase):
             for _ in range(2):
                 self.assertEqual(run_patcher(root).returncode, 0)
             self.assertEqual(index.read_text().count('"Connected" + slConnSuffix(d)'), 1)
+
+
+class RouteLabelTests(unittest.TestCase):
+    def test_macos_reaching_a_netbird_address_is_netbird(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            (data / "host-devices.json").write_text(json.dumps({
+                "updated": int(time.time()),
+                "connections": {UDID.lower(): {"type": "Wi-Fi", "address": "100.106.194.227"},
+                                "00008030-001a2b3c4d5e6f70": {"type": "USB", "address": ""}}}))
+            App, _ = ServerBlockTests().load(data, [
+                {"udid": UDID, "name": "S", "live": {"reachable": True}},
+                {"udid": "00008030-001A2B3C4D5E6F70", "name": "M", "live": {"reachable": True}}])
+            got = {d["name"]: d["connection"] for d in App().state()["registered"]}
+            self.assertEqual(got, {"S": {"type": "NetBird", "address": "100.106.194.227"},
+                                   "M": {"type": "USB", "address": ""}})

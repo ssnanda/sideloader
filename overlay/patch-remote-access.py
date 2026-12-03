@@ -88,15 +88,22 @@ def _sl_ra_connection(device, status, static_row):
         return None
     if static_row.get("in_use") and static_row.get("reachable_host"):
         host = static_row["reachable_host"]
-        try:
-            netbird = _sl_ra_ip.ip_address(host) in _sl_ra_ip.ip_network("100.64.0.0/10")
-        except ValueError:
-            netbird = False
-        return {"type": "NetBird" if netbird else "Fixed IP", "address": host}
+        return {"type": "NetBird" if _sl_ra_netbird(host) else "Fixed IP", "address": host}
     seen = ((status or {}).get("connections") or {}).get(str(device.get("udid") or "").lower())
-    if isinstance(seen, dict) and seen.get("type") in ("USB", "Wi-Fi"):
-        return {"type": seen["type"], "address": str(seen.get("address") or "")[:64]}
+    if isinstance(seen, dict) and seen.get("type") == "USB":
+        return {"type": "USB", "address": ""}
+    if isinstance(seen, dict) and seen.get("type") == "Wi-Fi":
+        address = str(seen.get("address") or "")[:64]
+        # macOS reaching the phone at a NetBird address is NetBird, not the local Wi-Fi.
+        return {"type": "NetBird" if _sl_ra_netbird(address) else "Same Wi-Fi", "address": address}
     return None
+
+
+def _sl_ra_netbird(host):
+    try:
+        return _sl_ra_ip.ip_address(host) in _sl_ra_ip.ip_network("100.64.0.0/10")
+    except ValueError:
+        return False
 
 
 _sl_ra_state = App.state

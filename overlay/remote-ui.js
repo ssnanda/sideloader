@@ -14,6 +14,7 @@ function slRemoteBadge(ra) {
 }
 
 // "USB cable", "Wi-Fi 2600:…", "NetBird 100.…", "Fixed IP …" — how the iPhone is reached now.
+// "USB cable", "Same Wi-Fi 2600:…", "NetBird 100.…", "Fixed IP …": the route in use now.
 function slConnText(c) {
   if (!c || !c.type) return "";
   const name = c.type === "USB" ? "USB cable" : c.type;
@@ -49,7 +50,7 @@ function slRemoteView() {
     const [rl, rt] = slRemoteRoute(d);
     const id = "sl-fixed-" + d.udid;
     return `<div class="sl-ra-phone">
-      <b>${esc(d.name || d.udid)}</b><span class="sl-ra-badge ${rl}">${esc(rt)}</span>
+      <b>${esc(d.name || d.udid)}</b><span class="sl-ra-badge ${rl}" title="${esc(rt)}">${esc(rt)}</span>
       <input class="fi" id="${esc(id)}" list="sl-nb-peers" autocomplete="off" spellcheck="false"
         placeholder="Optional: local IPs to try (e.g. home Wi-Fi IP)" value="${esc((d.hosts || []).join(", "))}">
       <button type="button" class="cap" data-remote-save="${esc(d.udid)}">Save</button>

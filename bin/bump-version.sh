@@ -6,6 +6,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 VERSION_FILE="$ROOT_DIR/VERSION"
 APP_NAME='SideLoader'
+# GitHub release titles use the repository's name.
+RELEASE_NAME='Sideloop'
 VERSION_OVERRIDE=''
 BUMP_PART=''
 NO_BUMP=false
@@ -217,12 +219,12 @@ if [[ "$DO_PUSH" == true ]]; then
         NOTES="$(git log --no-merges -20 --format='- %s' | sed 's/ \[skip ci\]$//')"
       fi
       if gh release create "$TAG" --target "$(git rev-parse HEAD)" \
-           --title "$APP_NAME $NEXT_VERSION" --notes "${NOTES:-Release $NEXT_VERSION}"; then
+           --title "$RELEASE_NAME $NEXT_VERSION" --notes "${NOTES:-Release $NEXT_VERSION}"; then
         git fetch -q origin "refs/tags/$TAG:refs/tags/$TAG" || true
         echo "GitHub release $TAG created."
       else
         echo "Warning: pushed, but creating GitHub release $TAG failed; retry with:" >&2
-        echo "  gh release create $TAG --target $(git rev-parse HEAD) --title '$APP_NAME $NEXT_VERSION' --generate-notes" >&2
+        echo "  gh release create $TAG --target $(git rev-parse HEAD) --title '$RELEASE_NAME $NEXT_VERSION' --generate-notes" >&2
       fi
     fi
   fi

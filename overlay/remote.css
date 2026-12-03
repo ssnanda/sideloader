@@ -4,7 +4,8 @@
 .sl-remote>summary::-webkit-details-marker{display:none}
 .sl-remote>:not(summary){margin-left:14px;margin-right:14px}
 .sl-remote h4{margin:12px 14px 6px;font-size:13px;color:var(--label-2)}
-.sl-ra-phone .sl-ra-badge{justify-self:start}
+/* Long addresses (IPv6) are cut with an ellipsis; the full text is in the tooltip. */
+.sl-ra-phone .sl-ra-badge{justify-self:start;max-width:100%;box-sizing:border-box;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .sl-ra-badge{font-size:12px;font-weight:650;padding:2px 8px;border-radius:999px;background:rgba(127,127,127,.14);color:var(--label-2)}
 .sl-ra-badge.ok{background:rgba(7,128,79,.14);color:var(--green)}
 .sl-ra-badge.warn{background:rgba(184,74,0,.14);color:var(--orange)}
@@ -12,7 +13,7 @@
 .sl-ra-grid span{color:var(--label-2)}
 .sl-ra-grid code,.sl-ra-peers code,.sl-ra-hint code{font-size:13px;overflow-wrap:anywhere}
 .sl-ra-hint{margin:6px 14px;font-size:13px;color:var(--label-2)}
-.sl-ra-phone{display:grid;grid-template-columns:90px 190px minmax(0,1fr) max-content;align-items:center;gap:8px;margin-bottom:6px}
+.sl-ra-phone{display:grid;grid-template-columns:90px minmax(0,240px) minmax(0,1fr) max-content;align-items:center;gap:8px;margin-bottom:6px}
 .sl-ra-phone .fi{text-align:left;color:var(--label);min-height:34px;padding:4px 10px;border:1px solid var(--sep);border-radius:8px;background:transparent}
 .sl-ra-peers{width:calc(100% - 28px);border-collapse:collapse;font-size:13px}
 .sl-ra-peers th,.sl-ra-peers td{text-align:left;padding:4px 8px 4px 0;border-bottom:1px solid var(--sep)}

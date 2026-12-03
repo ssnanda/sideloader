@@ -66,10 +66,14 @@ if not ('/* SideLoader unified iPhone Apps step v1 */' in page and
         'devs.length ? `${esc(devs[0].name)} · ${onlineDevice ? "Connected" : "Saved · Offline — reconnect to continue"}` : "Connect or scan for a device"',
         'devs.length ? `${esc(devs[0].name)} · ${connectionLabel} · Last checked ${checkedTime}` : `Connect or scan for a device · Last checked ${checkedTime}`',
         "wizard last checked label")
-replace(index,
-        'const devState = d => !d.live ? ["", "Away"] : d.live.reachable ? ["ok", "Connected"] : ["warn", "Locked"];',
-        'const devState = d => !S.last_checked || S.now - S.last_checked > 120 ? ["", "Status unverified"] : !d.live ? ["", "Away"] : d.live.reachable ? ["ok", "Connected"] : ["warn", "Locked"];',
-        "app card freshness")
+# patch-remote-access.py later appends the connection type to this line, so on repeat builds
+# the freshness check counts as applied once its prefix is there.
+FRESHNESS = 'const devState = d => !S.last_checked || S.now - S.last_checked > 120 ? ["", "Status unverified"] : '
+if FRESHNESS not in index.read_text():
+    replace(index,
+            'const devState = d => !d.live ? ["", "Away"] : d.live.reachable ? ["ok", "Connected"] : ["warn", "Locked"];',
+            FRESHNESS + '!d.live ? ["", "Away"] : d.live.reachable ? ["ok", "Connected"] : ["warn", "Locked"];',
+            "app card freshness")
 # Later account-verification overlays replace this caption with a live state.
 # Do not regress or reject an already-patched dashboard on its next rebuild.
 if 'appleInfo.state === "verified"' not in index.read_text():
