@@ -60,7 +60,8 @@ replace(index,
 page = index.read_text()
 if not ('/* SideLoader unified iPhone Apps step v1 */' in page and
         'const connectionLabel =' in page and
-        'devs.length ? `${esc(devs[0].name)} · ${connectionLabel}` : "Not connected"' in page):
+        ('slDeviceSummary(devs)' in page or
+         'devs.length ? `${esc(devs[0].name)} · ${connectionLabel}` : "Not connected"' in page)):
     replace(index,
         'devs.length ? `${esc(devs[0].name)} · ${onlineDevice ? "Connected" : "Saved · Offline — reconnect to continue"}` : "Connect or scan for a device"',
         'devs.length ? `${esc(devs[0].name)} · ${connectionLabel} · Last checked ${checkedTime}` : `Connect or scan for a device · Last checked ${checkedTime}`',

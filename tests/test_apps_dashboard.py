@@ -91,8 +91,8 @@ class DashboardPatchTests(unittest.TestCase):
             self.assertIn('sideLoaderVersionStrip()',ui)
             self.assertNotIn('${sideloopCoreCard()}',ui)
             self.assertNotIn('${altserverBackendCard()}',ui)
-            self.assertIn('sideloader-device-app-sync',ui)
-            self.assertIn('id="sideloader-compact-altserver-check"',ui)
+            self.assertIn('data-device-app-remove',ui)
+            self.assertIn('id="sl-system"',ui)
             self.assertNotIn('id="sideloader-altserver-updates"',ui)
             self.assertIn('const preferredStep = 3;',ui)
             self.assertIn('not([open])',ui)
@@ -243,7 +243,7 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('/^[A-Z0-9]{10}$/.test', ui)
         self.assertIn('deviceBundleMatches(row.bundle_id, app.bundle_id)', ui)
         self.assertIn('row.managed?.bundle_id || row.bundle_id', ui)
-        self.assertIn('deviceBundleMatches(row.bundle_id,app.bundle_id)', wire)
+        self.assertIn('deviceBundleMatches(row.bundle_id, app.bundle_id)', wire)
 
     def test_managed_installed_app_can_be_uninstalled_from_iphone(self):
         ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
@@ -252,7 +252,7 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('data-device-app-remove="${esc(row.bundle_id)}"', ui)
         self.assertIn('>Uninstall</button>', ui)
         self.assertIn('root.querySelectorAll("[data-device-app-remove]")', wire)
-        self.assertIn('slRemoveApps(d.value, [bundle])', wire)
+        self.assertIn('slRemoveApps(slPhoneOf(button), [button.dataset.deviceAppRemove])', wire)
         self.assertIn('These apps and their on-device data may be deleted', flow)
         self.assertIn('/api/device/apps/remove', flow)
 
@@ -264,22 +264,21 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('${days}d ${hours}h remaining', ui)
         self.assertIn('function signingExpiryText(target, scannedExpiry=0)', ui)
         self.assertIn('Expires ${new Date(expiry * 1000).toLocaleString', ui)
-        self.assertIn('function sideLoaderAppIdPanel(rows)', ui)
+        self.assertIn('function sideLoaderAppIdPanel(rows, udid)', ui)
         self.assertIn('Expiring within 6 days', ui)
         self.assertIn('Next expiration', ui)
         self.assertIn('Apple account quota unavailable', ui)
-        self.assertIn('sideLoaderAppIdPanel(rows)', ui)
         self.assertLess(ui.index('<div class="list sl-app-list">'),
-                        ui.index('${scanned ? sideLoaderAppIdPanel(rows) : ""}'))
+                        ui.index('${rows.length ? sideLoaderAppIdPanel(rows, udid) : ""}'))
         self.assertIn('.sl-app-update-hint {color:var(--red)!important', css)
-        self.assertIn('.sl-update-summary {margin:8px 2px;color:var(--red)', css)
+        self.assertIn('.sl-update-badge {background:var(--red)', css)
 
     def test_resign_all_starts_background_job_without_confirmation(self):
         ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
         wire=(ROOT/'overlay'/'apps-dashboard-wire.js').read_text()
         flow=(ROOT/'overlay'/'screen-flow-ui.js').read_text()
-        self.assertIn('id="sideloader-resign-all"', ui)
-        self.assertIn('slStartBackgroundResignAll(d.value)', wire)
+        self.assertIn('data-resign-all', ui)
+        self.assertIn('slStartBackgroundResignAll(slPhoneOf(button))', wire)
         self.assertIn('async function slStartBackgroundResignAll(udid)', flow)
         self.assertIn('json:{device:udid,force:true}', flow)
         self.assertIn('Re-sign all started in the background', flow)
@@ -306,7 +305,7 @@ class DashboardPatchTests(unittest.TestCase):
         wire=(ROOT/'overlay'/'apps-dashboard-wire.js').read_text()
         self.assertIn('const sourceMatch = sourceCatalog.find', ui)
         self.assertIn('data-device-source-action', ui)
-        self.assertIn('importSourceApp(selected, true)', wire)
+        self.assertIn('importSourceApp(selected, true, false, slPhoneOf(button))', wire)
 
     def test_unique_same_name_bundle_change_is_one_installed_row(self):
         ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
@@ -334,7 +333,9 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('device.name || "").trim() === "S"', ui)
         self.assertIn('async function slMaybeAutoUpdate()', ui)
         self.assertIn('await importSourceApp(latest, true, true, device.udid)', ui)
-        self.assertIn('"Updating…":"Reinstall latest"', ui)
+        self.assertIn('`Update to ${esc(update.version)}`:"Reinstall latest"', ui)
+        self.assertIn('slDeviceSummary(devs)', patch)
+        self.assertIn('id="sl-checked"', ui)
         self.assertNotIn("installed?'Update':'Install'",sources)
         self.assertNotIn("install_now:true",sources)
 
@@ -365,7 +366,14 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('row.managed || row.relatedManaged || row.origin === "Developer signed (reported)"', ui)
         self.assertNotIn('id="sideloader-sideloaded-only"', ui)
         self.assertNotIn('id="sideloader-device-app-sync"', ui)
-        self.assertIn('Installed apps', ui)
+        self.assertIn('connected.map(device => slPhoneSection(device, busy))', ui)
+        self.assertNotIn('sideloader-app-device', ui)
+
+    def test_phone_is_rescanned_after_signing(self):
+        # Otherwise an updated app keeps showing its old version.
+        ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
+        self.assertIn('scan.signatures !== slSignatures(device.udid)', ui)
+        self.assertIn('slSawSigning = false;\n    slRescanPhones();', ui)
 
     def test_installed_apps_use_compact_readable_cards(self):
         css=(ROOT/'overlay'/'apps-dashboard.css').read_text()

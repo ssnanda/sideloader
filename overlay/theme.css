@@ -23,10 +23,11 @@
 .cap.solid,.btn{background:#2456e6;color:#fff}
 #sideloader-device-app-scan{background:#067689;color:#fff}
 #sideloader-check-app-updates{background:#7431e0;color:#fff}
-#sideloader-resign-all{background:#b84a00;color:#fff}
+.cap.sl-resign-all{background:#b84a00;color:#fff}
 .sl-app-actions>.sl-update-action{background:color-mix(in srgb,var(--violet) 14%,var(--cell));color:var(--violet)}
 .sl-app-actions>.sl-uninstall{background:color-mix(in srgb,var(--red) 12%,var(--cell));color:var(--red)}
 .sl-platform label.on{background:#2456e6;color:#fff}
+.cap:disabled{opacity:.7;filter:saturate(.45)}
 
 /* Steps: one compact line each */
 .setup-step{--tone:var(--blue);border:1px solid var(--sep);border-left:5px solid var(--tone)}
@@ -59,6 +60,12 @@
 .sl-app-list .sl-app-actions{margin-top:auto;justify-content:flex-start}
 .sl-app-list .sl-app-actions>.cap{flex:1 1 auto;justify-content:center}
 
+/* Phones */
+.sl-phone-section{padding:4px 10px 8px;border:1px solid color-mix(in srgb,var(--green) 45%,var(--cell));border-left:5px solid var(--green);border-radius:12px}
+.sl-phone-section>.sl-installed-title{margin:4px 2px 8px}
+.sl-phone-section>.sl-installed-title>b{font-size:20px}
+.sl-phone-away{border-left:5px solid var(--gray);background:color-mix(in srgb,var(--gray) 8%,var(--cell))}
+
 /* App IDs */
 .sl-app-ids{margin:10px 0 4px}
 .sl-app-id-metrics>span{--tone:var(--blue);flex-flow:row wrap;align-items:baseline;gap:2px 8px;padding:8px 14px;background:color-mix(in srgb,var(--tone) 11%,var(--cell))}
@@ -69,6 +76,17 @@
 .sl-app-id-heading{padding:7px 14px}
 .sl-app-id-heading small{font-size:12px}
 .sl-app-id-row{padding:6px 14px}
+
+/* System: version cards, closed until needed */
+.sl-system{border:1px solid var(--sep);border-radius:12px;background:var(--cell);overflow:hidden}
+.sl-system>summary{background:color-mix(in srgb,var(--teal) 11%,var(--cell))}
+.sl-system-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:0 12px}
+.sl-system .sect{margin:8px 0}
+.sl-system .shead{margin:0 14px 4px}
+.sl-system .shead h3{font-weight:700;color:var(--teal)}
+.sl-system .badge{font-size:13px}
+.sl-system .cell{min-height:36px;padding:6px 14px;font-size:14px}
+.sl-system .foot{margin:5px 14px 0;font-size:12px}
 
 /* Activity rail */
 .sl-activity-rail{background:var(--cell);border-color:var(--sep)}
@@ -99,20 +117,5 @@
   .page>*{grid-column:1/-1;margin:0}
   /* iPhone and Apple Account sit side by side until one is opened. */
   .page:not(:has(>.setup-step:not([data-step="3"])[open]))>.setup-step:not([data-step="3"]):has(~.setup-step[data-step="3"]){grid-column:auto}
-
-  .page>.sl-compact-versions{padding:2px 6px;border:0}
-  .page>.sect{align-self:stretch;border:1px solid var(--sep);border-radius:12px;background:var(--cell);overflow:hidden;padding-bottom:8px}
-  .page>.sect>.shead{margin:0;padding:7px 14px;align-items:center;background:color-mix(in srgb,var(--teal) 13%,var(--cell))}
-  .page>.sect>.shead h3{font-weight:700;color:var(--teal)}
-  .page>.sect .list{border-radius:0}
-  .page>.sect .cell{min-height:36px;padding:6px 14px;font-size:14px}
-  .page>.sect .foot{margin:5px 14px 0;font-size:12px}
-  /* Core + renewal stack on the left, the taller backend card fills the right. */
-  .page>.sl-compact-versions+.sect,.page>.renewal-settings{grid-column:1}
-  .page>.sl-compact-versions+.sect+.sect{grid-column:2;grid-row:span 2}
-  .page>.sl-compact-versions+.sect+.sect>.shead{background:color-mix(in srgb,var(--violet) 13%,var(--cell))}
-  .page>.sl-compact-versions+.sect+.sect>.shead h3{color:var(--violet)}
-  .page>.renewal-settings>.shead{background:color-mix(in srgb,var(--green) 13%,var(--cell))}
-  .page>.renewal-settings>.shead h3{color:var(--green)}
 }
 /* SideLoader theme v1 end */

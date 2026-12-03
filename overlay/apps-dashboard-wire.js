@@ -1,3 +1,11 @@
+  /* SideLoader Apps events v1 */
+  on("sl-system", "ontoggle", e => { slSystemOpen = e.target.open; });
+  for (const [selector, open] of [[".sl-app-ids", slAppIdsOpen], [".sl-phone-away[data-phone]", slAwayOpen]])
+    root.querySelectorAll(selector).forEach(box => box.ontoggle = e => {
+      if (e.target === box) open[box.open ? "add" : "delete"](slPhoneOf(box));
+    });
+  slLive();
+  if (!slLiveTimer) slLiveTimer = setInterval(slLive, 1000);
   on("sideloader-remote-refresh", "onclick", () => refresh());
   on("sideloader-remote-diagnose", "onclick", () => {
     act(async () => {
@@ -29,23 +37,8 @@
       remoteAction:"install"
     });
   });
-  on("sideloader-compact-altserver-check", "onclick", () => {
-    if (altserverChecking) return;
-    altserverChecking = true;
-    render();
-    act(async () => {
-      try {
-        altserverUpdateInfo = await api("/api/altserver/check-updates", {json:{}});
-      } finally { altserverChecking = false; }
-    });
-  });
-  on("sideloader-app-device", "onchange", e => {
-    deviceAppTarget = e.target.value;
-    deviceAppRows = [];
-    deviceAppIds = [];
-    deviceAppScannedFor = null;
-    deviceAppSelected = new Set();
-    deviceAppError = "";
+  root.querySelectorAll("[data-add-phone]").forEach(button => button.onclick = () => {
+    slAddPhone = button.dataset.addPhone;
     render();
   });
   on("sideloader-add-app", "onclick", () => {
@@ -82,81 +75,44 @@
   });
   root.querySelectorAll("[data-device-source-action]").forEach(button => button.onclick = () => {
     const selected = sourceCatalog.find(app => app.bundleIdentifier === button.dataset.deviceSourceAction);
-    if (selected) importSourceApp(selected, true);
+    if (selected) importSourceApp(selected, true, false, slPhoneOf(button));
   });
   root.querySelectorAll("[data-imported-app]").forEach(button => button.onclick = () => {
     const app = (S.apps || []).find(item => item.id === button.dataset.importedApp);
-    const d = root.querySelector("#sideloader-app-device");
-    if (!app || !d) return;
-    const installed = deviceAppScannedFor === d.value && deviceAppRows.some(row =>
+    const udid = slPhoneOf(button);
+    if (!app || !udid) return;
+    const installed = (slPhones[udid]?.rows || []).some(row =>
       deviceBundleMatches(row.bundle_id, app.bundle_id) || normalizedAppName(row.name) === normalizedAppName(app.name));
-    singleAppSigning(app, d.value, installed);
+    singleAppSigning(app, udid, installed);
   });
   on("sideloader-device-app-scan", "onclick", () => {
-    const d = root.querySelector("#sideloader-app-device");
-    if (d) scanDeviceApps(d.value);
+    slRescanPhones();
+    slScanNext();
   });
   on("sideloader-check-app-updates", "onclick", () => loadSourceCatalog());
   root.querySelectorAll("[data-source-reinstall]").forEach(button => button.onclick = () => {
     const selected = sourceCatalog.find(app =>
       app.bundleIdentifier === button.dataset.sourceReinstall &&
       app.source_id === button.dataset.sourceId);
-    const d = root.querySelector("#sideloader-app-device");
-    if (selected && d && deviceAppScannedFor === d.value)
-      importSourceApp(selected, true, true, d.value);
+    if (selected) importSourceApp(selected, true, true, slPhoneOf(button));
   });
   root.querySelectorAll("[data-device-app-reinstall]").forEach(button => button.onclick = () => {
-    const d = root.querySelector("#sideloader-app-device");
-    if (!d || deviceAppScannedFor !== d.value) return toast("Scan this iPhone first.");
-    const bundle = button.dataset.deviceAppReinstall;
-    const installed = deviceAppRows.find(row => row.bundle_id === bundle);
-    const saved = (S.apps || []).find(app => installed &&
-      deviceBundleMatches(installed.bundle_id, app.bundle_id));
-    if (!installed || !saved || saved.targets?.every(t =>
-        t.udid !== d.value || t.installation?.state !== "installed"))
+    const udid = slPhoneOf(button);
+    const row = slPhoneRows(udid).find(item => item.bundle_id === button.dataset.deviceAppReinstall);
+    if (!row?.managed || !row.installed)
       return toast("Reinstall only applies to confirmed installed apps.");
-    const latest = slLatestSource({...installed, managed:saved, installed:true, scanReported:true});
+    const latest = slLatestSource(row);
     if (!latest) return toast("No matching saved GitHub/AltStore source. Add a source first.");
-    importSourceApp(latest, true, true, d.value);
+    importSourceApp(latest, true, true, udid);
   });
-  on("sideloader-resign-all", "onclick", () => {
-    const d = root.querySelector("#sideloader-app-device");
-    if (d) slStartBackgroundResignAll(d.value);
+  root.querySelectorAll("[data-resign-all]").forEach(button =>
+    button.onclick = () => slStartBackgroundResignAll(slPhoneOf(button)));
+  root.querySelectorAll("[data-device-app-action]").forEach(button => button.onclick = () => {
+    const bundle = button.dataset.deviceAppAction, udid = slPhoneOf(button);
+    const app = (S.apps || []).find(item => item.bundle_id === bundle);
+    const rows = slPhoneRows(udid);
+    if (app) singleAppSigning(app, udid, rows.some(row => row.installed && deviceBundleMatches(row.bundle_id, bundle)));
+    else if (rows.some(row => row.bundle_id === bundle)) uninstallDeviceApps(udid, [bundle]);
   });
-  root.querySelectorAll("[data-device-app-pick]").forEach(input => input.onchange = e => {
-    const bundle = e.target.dataset.deviceAppPick;
-    if (e.target.checked) deviceAppSelected.add(bundle);
-    else deviceAppSelected.delete(bundle);
-    render();
-  });
-  root.querySelectorAll("[data-device-app-action]").forEach(button => button.onclick = async () => {
-    const bundle = button.dataset.deviceAppAction;
-    const d = root.querySelector("#sideloader-app-device");
-    if (!d) return;
-    const app = (S.apps || []).find(x=>x.bundle_id === bundle);
-    if (app) {
-      singleAppSigning(app, d.value, Boolean(app.targets?.some(t=>t.udid===d.value && t.installation?.state==="installed") && deviceAppScannedFor===d.value && deviceAppRows.some(x=>deviceBundleMatches(x.bundle_id,bundle))));
-    } else if (deviceAppScannedFor === d.value && deviceAppRows.some(x=>x.bundle_id===bundle)) {
-      try { await uninstallDeviceApps(d.value,[bundle]); } catch(e) { toast(e.message); }
-    }
-  });
-  root.querySelectorAll("[data-device-app-remove]").forEach(button => button.onclick = () => {
-    const d = root.querySelector("#sideloader-app-device");
-    if (!d || deviceAppScannedFor !== d.value) return toast("Scan this iPhone first.");
-    const bundle = button.dataset.deviceAppRemove;
-    if (deviceAppRows.some(row => row.bundle_id === bundle)) slRemoveApps(d.value, [bundle]);
-  });
-  on("sideloader-device-app-sync", "onclick", async () => {
-    const d = root.querySelector("#sideloader-app-device");
-    if (!d || deviceAppScannedFor !== d.value || deviceAppBusy) return toast("Scan this iPhone first.");
-    const removed = deviceAppRows.filter(row=>!deviceAppSelected.has(row.bundle_id)).map(row=>row.bundle_id);
-    const missing = (S.apps||[]).filter(app=>!deviceAppRows.some(row=>deviceBundleMatches(row.bundle_id,app.bundle_id)) && deviceAppSelected.has(app.bundle_id));
-    if (missing.length>1) return toast("Select only one missing IPA per sync to avoid repeated Apple sign-ins.");
-    if (!removed.length && !missing.length) return toast("The selected apps already match the iPhone.");
-    if (removed.length) {
-      slRemoveApps(d.value, removed, missing.length ? missing[0].id : null);
-      return; // Wait for on-screen confirmation; do not uninstall immediately.
-    }
-    if (missing.length) singleAppSigning(missing[0], d.value, false);
-    else slMessage("Already synchronized", "The selected apps already match the iPhone.");
-  });
+  root.querySelectorAll("[data-device-app-remove]").forEach(button => button.onclick = () =>
+    slRemoveApps(slPhoneOf(button), [button.dataset.deviceAppRemove]));

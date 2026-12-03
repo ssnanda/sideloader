@@ -6,6 +6,7 @@ AFTER all earlier navigation, signing, responsive and provenance overlays.
 Never changes /data or starts an Apple authentication request.
 """
 from pathlib import Path
+import re
 import sys
 
 if len(sys.argv) != 3:
@@ -100,7 +101,6 @@ if marker not in h:
         sys.exit('Apps dashboard patch: cannot locate installed four-step wizard')
     # Accept whitespace variants in the closing expression while keeping
     # each match within its own wizard step.
-    import re
     closing_pattern = re.compile(r',\s*expanded\s*\)\s*\}')
     footer = h.find('${sideloopCoreCard()}', step4_start)
     if footer < 0:
@@ -184,9 +184,13 @@ else:
     # Refresh ALL Apps handlers on repeated builds, not only the filter.
     # Source imports and confirmation actions must not leave older handlers
     # behind in the ignored, persistent upstream checkout.
-    wire_start = '  on("sideloader-compact-altserver-check", "onclick", () => {'
+    # Older checkouts lack the marker and hold one stale copy of the remote
+    # handlers per past rebuild; start at the first so all are replaced.
+    wire_start = ('  /* SideLoader Apps events v1 */',
+                  '  on("sideloader-remote-refresh", "onclick"',
+                  '  on("sideloader-compact-altserver-check", "onclick", () => {')
     wire_end = '  for (const id of ["auto", "auto2"])'
-    ws = h.find(wire_start)
+    ws = min((at for at in map(h.find, wire_start) if at >= 0), default=-1)
     we = h.find(wire_end, ws)
     if ws >= 0 and we < 0:
         # Minimal test fixtures have no auto-renew handlers after this group.
@@ -208,6 +212,15 @@ else:
     if css_start < 0 or css_end < 0 or css_end <= css_start:
         sys.exit('Apps dashboard patch: cannot safely refresh existing Apps CSS')
     h = h[:css_start] + css + '\n\n' + h[css_end:]
+
+# The System row now holds both version cards, and the Apps toolbar holds
+# auto-renew. Drop the separate copies left in the page template.
+h = h.replace('  ${sideLoaderVersionStrip()}\n  ${sideloopCoreCard()}\n  ${altserverBackendCard()}\n',
+              '  ${sideLoaderVersionStrip()}\n', 1)
+h = re.sub(r'  <div class="setup-heading">SETTINGS · OPTIONAL</div>\n'
+           r'  <div class="sect renewal-settings">.*?\n  </div>\n', '', h, count=1, flags=re.S)
+h = h.replace('devs.length ? `${esc(devs[0].name)} · ${connectionLabel}` : "Not connected"',
+              'devs.length ? slDeviceSummary(devs) : "Not connected"', 1)
 
 # Keep the Step 3 summary about installed phone apps, not stored IPA files.
 old_apps_caption = '''deviceAppRows.length ? `${deviceAppRows.length} installed on iPhone` :
@@ -293,13 +306,16 @@ boot_end = h.find('\nfunction renderAuth(', boot_start)
 boot = h[boot_start:boot_end]
 old_auto_scan = '  if (!deviceAppScannedFor && !deviceAppBusy && (S.registered || []).length) scanDeviceApps(slPreferredDevice().udid);'
 auto_scan = '  if (!deviceAppScannedFor && !deviceAppBusy && slPreferredDevice()?.live?.reachable) scanDeviceApps(slPreferredDevice().udid);'
+# An older build scanned the first registered phone even while it was away.
+boot = boot.replace('  if (!deviceAppScannedFor && !deviceAppBusy && (S.registered || []).length) '
+                    'scanDeviceApps((S.registered || [])[0].udid);\n', '')
 if old_auto_scan in boot:
     boot = boot.replace(old_auto_scan, auto_scan, 1)
 if auto_scan not in boot:
     if load_catalog not in boot:
         sys.exit('Apps dashboard patch: source catalog boot hook missing before auto scan')
     boot = boot.replace(load_catalog, load_catalog + '\n' + auto_scan, 1)
-    h = h[:boot_start] + boot + h[boot_end:]
+h = h[:boot_start] + boot + h[boot_end:]
 
 # Only commit when ALL validation and transformations succeed.
 server.write_text(s)

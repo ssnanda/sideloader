@@ -76,8 +76,10 @@ function sideloopCoreCard() {
   </div>`;
 }
 function altserverBackendCard()''', "Sideloop card helper")
-replace(index,
-        '  ${altserverBackendCard()}',
-        '  ${sideloopCoreCard()}\n  ${altserverBackendCard()}',
-        "place card by AltServer version")
+# The unified dashboard renders this card inside its System row.
+if '${sideLoaderVersionStrip()}' not in index.read_text():
+    replace(index,
+            '  ${altserverBackendCard()}',
+            '  ${sideloopCoreCard()}\n  ${altserverBackendCard()}',
+            "place card by AltServer version")
 print(f"Sideloop build provenance stamped: {sha[:12]} + SideLoader {side_version} (Docker rebuild required)")

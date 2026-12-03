@@ -70,11 +70,18 @@ class Watcher:
                     targets.append((expiry, app_id, udid))
         return sorted(targets)
 
-    def update_targets(self, devices=None):
-        """Saved apps whose saved source lists a strictly newer version."""
+    def online(self):
+        with self.health.lock:
+            return set(self.health.here)
+
+    def update_targets(self, devices):
+        """Saved apps with a strictly newer source version, for these phones.
+
+        A phone without a recorded signature does not have the app, so it must
+        not be the one whose inventory decides whether the update may install.
+        """
         from .sources import Sources, version_is_newer
 
-        allowed = set(devices or [])
         saved = set(store.app_ids())
         now = time.time()
         found, seen = [], set()
@@ -91,7 +98,8 @@ class Watcher:
                 key = f"{app_id}@{item['version']}+{item.get('buildVersion', '')}"
                 if now - self.failed_updates.get(key, 0) < UPDATE_RETRY:
                     continue
-                devices_for_app = [u for u in store.app_devices(app_id) if not allowed or u in allowed]
+                devices_for_app = [u for u in store.app_devices(app_id) if u in devices
+                                   and store.read_state(APPS / app_id / "state" / u)["expiry"]]
                 if devices_for_app:
                     seen.add(app_id)
                     found.append({"source": source["id"], "bundle": bundle, "app_id": app_id,
@@ -175,14 +183,17 @@ class Watcher:
                 continue
             with self.lock:
                 self.status["paused"] = ""
-            targets = self.due_targets(None if timer else queued) if (timer or queued) else []
+            # Away phones are signed when they reconnect; poke() queues them.
+            online = self.online() | set(queued)
+            targets = [target for target in self.due_targets(None if timer else queued)
+                       if target[2] in online] if (timer or queued) else []
             updates = []
             if update_due:
                 with self.lock:
                     self.update_requested = False
                 self.next_update = now + UPDATE_INTERVAL
                 try:
-                    updates = self.update_targets(None if not queued else queued)
+                    updates = self.update_targets(online)
                 except Exception as exc:  # network/source errors must not stop renewals
                     log(f"watcher: update check failed: {exc}")
             with self.lock:

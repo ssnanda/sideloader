@@ -124,10 +124,12 @@ function altserverBackendCard() {
 }
 '''
     replace(index, header, helper + header, "backend card function")
-replace(index,
-        '  <div class="setup-heading">SETTINGS · OPTIONAL</div>',
-        '  ${altserverBackendCard()}\n  <div class="setup-heading">SETTINGS · OPTIONAL</div>',
-        "backend card position")
+# The unified dashboard renders this card inside its System row.
+if '${sideLoaderVersionStrip()}' not in index.read_text():
+    replace(index,
+            '  <div class="setup-heading">SETTINGS · OPTIONAL</div>',
+            '  ${altserverBackendCard()}\n  <div class="setup-heading">SETTINGS · OPTIONAL</div>',
+            "backend card position")
 replace(index,
         '  on("sideloader-remove-account", "onclick",',
         '''  on("sideloader-altserver-updates", "onclick", () => {
