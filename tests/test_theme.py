@@ -43,7 +43,8 @@ class ThemeTests(unittest.TestCase):
             page = root / "sideloop" / "index.html"
             page.write_text(
                 '<head><style>.main{}</style>\n</head><body><script>'
-                'const popup = `<style>.popup{}</style>`;'
+                'const popup = `<html><head><style>.popup{}</style></head>'
+                '<body><p>Popup</p></body></html>`;'
                 '</script></body>'
             )
             subprocess.run(
@@ -53,7 +54,8 @@ class ThemeTests(unittest.TestCase):
             updated = page.read_text()
             self.assertEqual(updated.count("SideLoader theme v1 start"), 1)
             self.assertLess(updated.index("SideLoader theme v1 start"), updated.index("</head>"))
-            self.assertIn('`<style>.popup{}</style>`', updated)
+            self.assertIn('<style>.popup{}</style></head>', updated)
+            self.assertIn('<body><p>Popup</p></body></html>`', updated)
 
     def test_build_applies_theme_last(self):
         build = (ROOT / "bin" / "build-docker.sh").read_text()

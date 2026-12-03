@@ -18,9 +18,10 @@ if START in page:
     if page.count(START) != 1 or page.count(END) != 1:
         sys.exit("Theme patch: existing theme block is damaged")
     page = page[:page.index(START)] + page[page.index(END) + len(END):]
-if page.count("</head>") != 1:
+body_start = page.find("<body")
+head_end = page.rfind("</head>", 0, body_start)
+if body_start < 0 or head_end < 0 or page[head_end + len("</head>"):body_start].strip():
     sys.exit("Theme patch: document head boundary changed")
-head_end = page.index("</head>")
 style_end = page.rfind("</style>", 0, head_end)
 if style_end < 0 or page[style_end + len("</style>"):head_end].strip():
     sys.exit("Theme patch: main stylesheet boundary changed")
