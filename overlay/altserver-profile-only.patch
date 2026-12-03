@@ -1,0 +1,118 @@
+diff --git a/upstream_repo/AltServer/AltServerApp.cpp b/upstream_repo/AltServer/AltServerApp.cpp
+index 1497b84..975f7d0 100755
+--- a/upstream_repo/AltServer/AltServerApp.cpp
++++ b/upstream_repo/AltServer/AltServerApp.cpp
+@@ -30,6 +30,14 @@
+ 
+ #include <plist/plist.h>
+ 
++// sideloop: ALTSERVER_PROFILE_ONLY compares certificate fingerprints.
++#include <cstdlib>
++#include <openssl/pem.h>
++#include <openssl/sha.h>
++#include <openssl/x509.h>
++
++static std::string SideloopCertificateSHA1(std::shared_ptr<Certificate> certificate);
++
+ #include <WS2tcpip.h>
+ #include <ShlObj_core.h>
+ 
+@@ -649,6 +657,33 @@ pplx::task<std::shared_ptr<Application>> AltServerApp::_InstallApplication(std::
+           })
+     .then([=](std::map<std::string, std::shared_ptr<ProvisioningProfile>> profiles)
+           {
++              // sideloop: ALTSERVER_PROFILE_ONLY=<SHA-1 of the installed app's signing certificate>.
++              // When the certificate AltServer reuses is that same one, the installed app stays valid
++              // with fresh profiles alone, so only the profiles are installed: the app is not re-signed
++              // or reinstalled. Any other certificate falls through to the normal install.
++              auto expected = getenv("ALTSERVER_PROFILE_ONLY");
++              if (expected != NULL && *expected != '\0')
++              {
++                  auto actual = SideloopCertificateSHA1(certificate);
++                  if (!actual.empty() && actual == expected)
++                  {
++                      std::vector<std::shared_ptr<ProvisioningProfile>> renewed;
++                      for (auto& pair : profiles)
++                      {
++                          renewed.push_back(pair.second);
++                      }
++
++                      odslog("sideloop: PROFILE-ONLY renewal: installing " << renewed.size() << " provisioning profile(s); the app is not re-signed or reinstalled.");
++                      return DeviceManager::instance()->InstallProvisioningProfiles(renewed, device->identifier(), std::nullopt)
++                      .then([app] {
++                          odslog("sideloop: PROFILE-ONLY renewal complete.");
++                          return app;
++                      });
++                  }
++
++                  odslog("sideloop: PROFILE-ONLY not possible: signing certificate " << (actual.empty() ? "unknown" : actual) << " differs from the installed app's; re-signing and reinstalling.");
++              }
++
+               return this->InstallApp(app, device, team, certificate, profiles);
+           })
+     .then([=](pplx::task<std::shared_ptr<Application>> task)
+@@ -823,6 +858,48 @@ pplx::task<std::shared_ptr<Team>> AltServerApp::FetchTeam(std::shared_ptr<Accoun
+     return task;
+ }
+ 
++// sideloop: lowercase hex SHA-1 of a certificate's DER bytes, the value refresh.sh records from the
++// DeveloperCertificates of the installed app's profile. Empty when it cannot be computed.
++static std::string SideloopCertificateSHA1(std::shared_ptr<Certificate> certificate)
++{
++	auto pem = certificate->data();
++	if (!pem.has_value() || pem->empty())
++	{
++		return "";
++	}
++
++	std::string result;
++	BIO* bio = BIO_new_mem_buf(pem->data(), (int)pem->size());
++	X509* x509 = (bio != NULL) ? PEM_read_bio_X509(bio, NULL, NULL, NULL) : NULL;
++	if (x509 != NULL)
++	{
++		unsigned char* der = NULL;
++		int length = i2d_X509(x509, &der);
++		if (length > 0 && der != NULL)
++		{
++			unsigned char digest[SHA_DIGEST_LENGTH];
++			SHA1(der, (size_t)length, digest);
++
++			static const char* hex = "0123456789abcdef";
++			for (unsigned char byte : digest)
++			{
++				result += hex[byte >> 4];
++				result += hex[byte & 15];
++			}
++		}
++
++		OPENSSL_free(der);
++		X509_free(x509);
++	}
++
++	if (bio != NULL)
++	{
++		BIO_free(bio);
++	}
++
++	return result;
++}
++
+ pplx::task<std::shared_ptr<Certificate>> AltServerApp::FetchCertificate(std::shared_ptr<Team> team, std::shared_ptr<AppleAPISession> session)
+ {
+     auto task = AppleAPI::getInstance()->FetchCertificates(team, session)
+diff --git a/upstream_repo/AltServer/DeviceManager.cpp b/upstream_repo/AltServer/DeviceManager.cpp
+index fa687d7..265bd93 100755
+--- a/upstream_repo/AltServer/DeviceManager.cpp
++++ b/upstream_repo/AltServer/DeviceManager.cpp
+@@ -799,8 +799,10 @@ pplx::task<void> DeviceManager::InstallProvisioningProfiles(std::vector<std::sha
+ 
+ 				this->RemoveAllFreeProvisioningProfilesExcludingBundleIdentifiers(excludedBundleIdentifiers, mis);
+ 			}
+-			else
++			else if (getenv("ALTSERVER_KEEP_PROFILES") == NULL)
+ 			{
++				// sideloop: with ALTSERVER_KEEP_PROFILES the old versions stay until refresh.sh prunes
++				// them after a verified renewal, so the developer never loses its last profile.
+ 				// Remove only older versions of provisioning profiles we're about to install.
+ 
+ 				std::set<std::string> bundleIdentifiers;
