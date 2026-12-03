@@ -29,6 +29,9 @@
 .sl-app-toolbar .cap {min-height:35px;}
 .sl-app-help {margin:8px 1px!important;}
 .sl-toolbar-end {margin-left:auto;display:flex;align-items:center;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--label-2);}
+.sl-every {display:flex;align-items:center;gap:6px;}
+.sl-every select {padding:4px 6px;border:1px solid var(--sep);border-radius:8px;background:var(--cell);color:var(--label);cursor:pointer;}
+.sl-every select:disabled {opacity:.5;cursor:default;}
 .sl-auto-renew {display:flex;align-items:center;gap:7px;cursor:pointer;}
 .sl-app-progress {font-size:13px;font-weight:700;color:var(--blue);}
 .sl-app-progress .pbar {margin-top:4px;}

@@ -15,7 +15,7 @@ from .log import log
 RENEW_BEFORE_SECONDS = 6 * 24 * 60 * 60
 CHECK_INTERVAL = 15 * 60
 IDLE_INTERVAL = 60 * 60
-UPDATE_INTERVAL = 6 * 60 * 60
+UPDATE_MINUTES = 6 * 60   # default; "Updates every" on the dashboard changes it
 UPDATE_RETRY = 24 * 60 * 60
 ARRIVAL_DEBOUNCE = 5 * 60
 KICK_RENEW_INTERVAL = 60
@@ -26,6 +26,14 @@ RUN_TIMEOUT = 6 * 60 * 60
 def configured(cfg=None):
     cfg = cfg or config.read()
     return bool(cfg["APPLE_ID"] and cfg["APPLE_PASSWORD"] and store.device_ids() and store.app_ids())
+
+
+def update_interval(cfg=None):
+    """Seconds between automatic source checks."""
+    try:
+        return int((cfg or config.read())["UPDATE_MINUTES"]) * 60
+    except (KeyError, ValueError):
+        return UPDATE_MINUTES * 60
 
 
 class _NoIdleCheck:
@@ -40,6 +48,8 @@ class Watcher:
         self.jobs, self.health = jobs, health
         self.next_run = time.time() + 120
         self.next_update = time.time() + 300
+        self.last_update_try = 0
+        self.updates_checked = 0   # last finished source check, shown by the dashboard
         self.update_requested = False
         self.failed_updates = {}
         self.last_poke = {}
@@ -111,6 +121,11 @@ class Watcher:
 
     def schedule(self):
         self.next_run = time.time() + (CHECK_INTERVAL if self.due() else IDLE_INTERVAL)
+
+    def reschedule_updates(self):
+        """Apply a changed interval now, counted from the last check."""
+        if self.last_update_try:
+            self.next_update = self.last_update_try + update_interval()
 
     def poke(self, udid):
         now = time.time()
@@ -187,18 +202,21 @@ class Watcher:
             online = self.online() | set(queued)
             targets = [target for target in self.due_targets(None if timer else queued)
                        if target[2] in online] if (timer or queued) else []
-            updates = []
+            updates, checked = [], 0
             if update_due:
                 with self.lock:
                     self.update_requested = False
-                self.next_update = now + UPDATE_INTERVAL
+                self.last_update_try = now
+                self.next_update = now + update_interval(cfg)
                 try:
                     updates = self.update_targets(online)
+                    checked = int(now)
                 except Exception as exc:  # network/source errors must not stop renewals
                     log(f"watcher: update check failed: {exc}")
             with self.lock:
                 self.queue.clear()
             if not targets and not updates:
+                self.updates_checked = checked or self.updates_checked
                 self.schedule()
                 continue
             job = self.jobs.claim_auto()
@@ -246,6 +264,7 @@ class Watcher:
                                 RUN_TIMEOUT)
             finally:
                 job.ended = time.time()
+                self.updates_checked = checked or self.updates_checked
                 with self.lock:
                     self.status.update({"last_run": int(job.ended), "last_rc": job.rc or 0,
                                         "last_message": job.lines[-1] if job.lines else "",

@@ -11,6 +11,8 @@ const slAutoUpdateAttempts = new Set();
 let slSystemOpen = false, slAddPhone = "";
 const slAppIdsOpen = new Set(), slAwayOpen = new Set();
 let slUpdatesCheckedAt = 0;   // ms, shown by slLive()
+let slServerCheck = null;     // the server's last update check this page has seen
+const SL_UPDATE_MINUTES = [15, 30, 60, 180, 360, 720, 1440];
 let slReinstalling = "", slSawSigning = false, slLiveTimer = null;
 
 // Every registered phone with its own status, not just the first one's name.
@@ -21,11 +23,20 @@ function slDeviceSummary(devices) {
   }).join("");
 }
 
-function slAgo(at) {
+// Clock time in Eastern Time, whatever zone the browser or container uses.
+function slClock(at) {
   if (!at) return "not yet";
-  const seconds = Math.max(0, Math.floor((Date.now() - at) / 1000));
-  return seconds < 5 ? "just now" : seconds < 60 ? `${seconds}s ago` :
-    seconds < 3600 ? `${Math.floor(seconds / 60)}m ago` : `${Math.floor(seconds / 3600)}h ago`;
+  const eastern = options => new Intl.DateTimeFormat("en-US", {timeZone:"America/New_York", ...options});
+  const day = eastern({month:"short", day:"numeric"});
+  const date = day.format(at) === day.format(Date.now()) ? "" : day.format(at) + ", ";
+  return date + eastern({hour:"numeric", minute:"2-digit"}).format(at);
+}
+function slNextCheck() {
+  const next = S.config.next_update_check;
+  if (!S.config.auto_check) return "off";
+  // The server retries every few seconds, so a time well past means it is held up.
+  return !next ? "not scheduled" :
+    next < S.now - 30 ? "paused" : slClock(next * 1000) + " ET";
 }
 
 function slAppProgress(bundle, udid) {
@@ -49,7 +60,7 @@ function slLive() {
   const checked = root.querySelector("#sl-checked");
   if (!checked) return;   // signed out, or the Android view is showing
   const scans = slConnected().map(device => slPhones[device.udid]?.at || 0);
-  checked.textContent = `Last checked: phones ${deviceAppBusy ? "now…" : slAgo(scans.length ? Math.min(...scans) : 0)} · updates ${sourceCatalogBusy ? "now…" : slAgo(slUpdatesCheckedAt)}`;
+  checked.textContent = `Last checked: phones ${deviceAppBusy ? "now…" : slClock(scans.length ? Math.min(...scans) : 0)} · updates ${sourceCatalogBusy ? "now…" : slClock(slUpdatesCheckedAt)} · Next check: ${slNextCheck()}`;
   root.querySelectorAll("[data-progress]").forEach(box => {
     const progress = slAppProgress(box.dataset.progress, slPhoneOf(box));
     box.hidden = !progress;
@@ -64,6 +75,13 @@ function slLive() {
   else if (slSawSigning) {
     slSawSigning = false;
     slRescanPhones();
+  }
+  // Follow the server's scheduled update check, once anything it installed is done.
+  if (slServerCheck === null) slServerCheck = S.config.updates_checked;
+  else if (slServerCheck !== S.config.updates_checked && !signing && !sourceCatalogBusy) {
+    slServerCheck = S.config.updates_checked;
+    slRescanPhones();
+    loadSourceCatalog();
   }
   slScanNext();
 }
@@ -515,6 +533,7 @@ function deviceAppsManager() {
       <button type="button" class="cap" id="sideloader-check-app-updates" ${busy||sourceCatalogBusy?"disabled":""}>${sourceCatalogBusy?"Checking…":"Check updates"}</button>
       <button type="button" class="cap solid" id="sideloader-add-app" ${busy?"disabled":""}>${appAddOpen?"Close":"Add app"}</button>
       <span class="sl-toolbar-end"><small id="sl-checked"></small>
+        <label class="sl-every" title="How often new versions are checked and installed. Signing is checked at least hourly.">Updates every <select id="sl-update-every" ${S.config.auto_check?"":"disabled"}>${SL_UPDATE_MINUTES.map(m => `<option value="${m}" ${m===(S.config.update_minutes||360)?"selected":""}>${m<60?`${m} min`:m===60?"1 hour":`${m/60} hours`}</option>`).join("")}</select></label>
         <label class="sl-auto-renew" title="Signs apps with under 6 days left and installs updates on every connected iPhone">Auto sign &amp; update <span class="switch"><input type="checkbox" role="switch" id="auto" ${S.config.auto_check?"checked":""}><span></span></span></label></span>
     </div>
     ${sourceCatalogError?`<div class="foot" style="color:var(--red)">Update check: ${esc(sourceCatalogError)}</div>`:""}

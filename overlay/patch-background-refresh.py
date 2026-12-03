@@ -78,6 +78,37 @@ replace_once(
     "debug status",
 )
 
+# "Updates every" setting: minutes between automatic source checks.
+replace_once(
+    package / "config.py",
+    '"RENEW_BEFORE_DAYS", "AUTO_CHECK"]\nDEFAULTS = {"RENEW_BEFORE_DAYS": "2", "AUTO_CHECK": "1"}\n',
+    '"RENEW_BEFORE_DAYS", "AUTO_CHECK", "UPDATE_MINUTES"]\n'
+    'DEFAULTS = {"RENEW_BEFORE_DAYS": "2", "AUTO_CHECK": "1", "UPDATE_MINUTES": "360"}\n',
+    "update interval default",
+)
+replace_once(
+    server,
+    '"auto_check": cfg["AUTO_CHECK"] == "1"},\n',
+    '"auto_check": cfg["AUTO_CHECK"] == "1",\n'
+    '                       "update_minutes": int(cfg["UPDATE_MINUTES"]),\n'
+    '                       "updates_checked": getattr(getattr(self, "watcher", None), "updates_checked", 0),\n'
+    '                       "next_update_check": int(getattr(getattr(self, "watcher", None), "next_update", 0))},\n',
+    "update interval state",
+)
+replace_once(
+    server,
+    '        config.update(values)\n\n    def _target(',
+    '        if "update_minutes" in data:\n'
+    '            minutes = int(data["update_minutes"])\n'
+    '            if minutes not in (15, 30, 60, 180, 360, 720, 1440):\n'
+    '                raise ValueError("unsupported update interval")\n'
+    '            values["UPDATE_MINUTES"] = minutes\n'
+    '        config.update(values)\n'
+    '        if "UPDATE_MINUTES" in values and getattr(self, "watcher", None):\n'
+    '            self.watcher.reschedule_updates()\n\n    def _target(',
+    "update interval setting",
+)
+
 index = package / "index.html"
 replace_once(
     index,

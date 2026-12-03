@@ -90,6 +90,8 @@
     slScanNext();
   });
   on("sideloader-check-app-updates", "onclick", () => loadSourceCatalog());
+  on("sl-update-every", "onchange", e =>
+    act(() => api("/api/settings", {json:{update_minutes:Number(e.target.value)}})));
   root.querySelectorAll("[data-source-reinstall]").forEach(button => button.onclick = () => {
     const selected = sourceCatalog.find(app =>
       app.bundleIdentifier === button.dataset.sourceReinstall &&
