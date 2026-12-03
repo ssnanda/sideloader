@@ -7,7 +7,7 @@ Repository: https://github.com/ssnanda/sideloop
 
 Transform SideLoader from a locally accessible signing and installation tool into a self-hosted, remotely accessible signing, refreshing, and updating service. It must preserve USB and local Wi-Fi support, reserve all three free-development app slots for custom apps, and require no sideloaded companion app.
 
-Remote dashboard access and remote iPhone installation are separate capabilities. Tailscale provides private connectivity, but does not automatically make Apple discovery, pairing, lockdown, or installation protocols work remotely.
+Remote dashboard access and remote iPhone installation are separate capabilities. NetBird provides private connectivity, but does not automatically make Apple discovery, pairing, lockdown, or installation protocols work remotely.
 
 ## Capability targets
 
@@ -16,7 +16,7 @@ Remote dashboard access and remote iPhone installation are separate capabilities
 | Docker deployment on macOS | Working | Preserve |
 | USB installation | Working | Preserve |
 | Local Wi-Fi installation | Working | Preserve |
-| Remote web dashboard | Not established | Tailscale |
+| Remote web dashboard | Not established | NetBird |
 | Remote iPhone installation | Unverified | Investigate |
 | Remote re-signing | Not established | On demand |
 | Background jobs | To review | Persistent |
@@ -28,7 +28,7 @@ Remote dashboard access and remote iPhone installation are separate capabilities
 
 Technical feasibility gate.
 
-- [ ] Configure Tailscale on macOS and iPhone.
+- [ ] Configure NetBird on macOS and iPhone (installed; Mac needs `netbird up`).
 - [ ] Verify authenticated Docker dashboard access over cellular.
 - [ ] Trace Apple pairing, lockdown, discovery, signing, and installation paths.
 - [ ] Investigate direct paired-device targeting without Bonjour/mDNS.
@@ -68,7 +68,7 @@ Signing an IPA may be possible without an active phone connection. Installing or
 - [ ] Notify users about failures and approaching expiration.
 - [ ] Validate remote installation before enabling remote automation.
 - [x] Profile-only renewal (`overlay/patch-profile-only.py`, `ALTSERVER_PROFILE_ONLY`). Verified on device S on 2026-12-03: all three apps renewed in 7–8 s with no reinstall.
-- [ ] Fixed-IP iPhones in the macOS relay (`--static-devices`, LAN or Tailscale, port 62078). Code done; awaiting Tailscale device test. Linux (netmuxd) not covered.
+- [ ] Fixed-IP iPhones in the macOS relay (`--static-devices`, LAN or NetBird, port 62078) and the Remote access panel (NetBird details, peers, per-iPhone addresses). Code done; awaiting NetBird device test. Linux (netmuxd) not covered.
 
 ## Phase 5 — Automatic application updates
 
@@ -88,7 +88,7 @@ Signing an IPA may be possible without an active phone connection. Installing or
 ## Architecture principles
 
 - Keep the existing macOS Docker deployment.
-- Use a private Tailscale network; require no public port forwarding.
+- Use a private NetBird network; require no public port forwarding.
 - Protect credentials, pairing records, and signing material.
 - Reuse existing pairing and installation components.
 - Preserve USB and local Wi-Fi behavior.

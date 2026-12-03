@@ -127,12 +127,56 @@ def announced_macs(seconds: float = 3.0) -> set[str]:
     return macs
 
 
+# --- NetBird (read-only) -----------------------------------------------------
+# The container cannot see the Mac's NetBird daemon, so the relay reports a
+# summary: this Mac's NetBird IP/name and its peers (e.g. the iPhone's IP).
+NETBIRD_PATHS = ("/usr/local/bin/netbird", "/opt/homebrew/bin/netbird",
+                 "/Applications/NetBird.app/Contents/MacOS/netbird")
+
+
+def _clean_ip(value) -> str:
+    return str(value or "").split("/", 1)[0].strip()[:64]
+
+
+def summarize_netbird(data: dict) -> dict:
+    """Only what the dashboard shows; never keys, tokens or management secrets."""
+    peers = []
+    for peer in ((data.get("peers") or {}).get("details") or []):
+        if isinstance(peer, dict) and _clean_ip(peer.get("netbirdIp")):
+            peers.append({"name": str(peer.get("fqdn") or "")[:120],
+                          "ip": _clean_ip(peer.get("netbirdIp")),
+                          "connected": str(peer.get("status") or "").lower() == "connected",
+                          "connection": str(peer.get("connectionType") or "")[:16]})
+    management = data.get("management") or {}
+    return {"installed": True,
+            "state": str(data.get("daemonStatus") or "")[:32],
+            "management_connected": bool(management.get("connected")),
+            "ip": _clean_ip(data.get("netbirdIp")),
+            "fqdn": str(data.get("fqdn") or "")[:120],
+            "peers": sorted(peers, key=lambda x: (not x["connected"], x["name"]))[:50]}
+
+
+def netbird_status(paths=NETBIRD_PATHS, runner=subprocess.run):
+    """None when NetBird is not installed on this Mac."""
+    exe = next((path for path in paths if os.access(path, os.X_OK)), None)
+    if exe is None:
+        return None
+    try:
+        output = runner([exe, "status", "--json"], capture_output=True, text=True, timeout=10).stdout
+        data = json.loads(output)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return {"installed": True, "state": "unreadable", "management_connected": False,
+                "ip": "", "fqdn": "", "peers": []}
+    return summarize_netbird(data) if isinstance(data, dict) else None
+
+
 class HostStatus(threading.Thread):
     """Every interval, write which iPhones usbmuxd lists and which it dropped."""
 
-    def __init__(self, unix_socket_path: str, path: str, interval: int = 30) -> None:
+    def __init__(self, unix_socket_path: str, path: str, interval: int = 30, static=None) -> None:
         super().__init__(daemon=True)
         self.unix_socket_path, self.path, self.interval = unix_socket_path, path, interval
+        self.static = static
 
     def _load(self) -> dict:
         try:
@@ -163,6 +207,8 @@ class HostStatus(threading.Thread):
                     "unmatched_announced": len([m for m in macs if m not in known]),
                     "mapped": sorted(set(known.values())),
                     "wifi_macs": known,
+                    "netbird": netbird_status(),
+                    "static": self.static.view() if self.static is not None else [],
                 }
                 directory = os.path.dirname(self.path)
                 if os.path.isdir(directory):
@@ -234,10 +280,12 @@ class StaticDevices(threading.Thread):
         self.lock = threading.Lock()
         self.ids: dict[str, int] = {}       # udid (lower) -> stable DeviceID
         self.reachable: dict[str, tuple[str, str]] = {}  # udid (lower) -> (udid, host)
+        self.configured: list[dict] = []
 
     def refresh(self) -> None:
         found = {}
-        for device in load_static_devices(self.path):
+        configured = load_static_devices(self.path)
+        for device in configured:
             for host in device["hosts"]:
                 if self.probe(host):
                     found[device["udid"].lower()] = (device["udid"], host)
@@ -246,6 +294,14 @@ class StaticDevices(threading.Thread):
             for key in found:
                 self.ids.setdefault(key, STATIC_BASE + len(self.ids))
             self.reachable = found
+            self.configured = configured
+
+    def view(self) -> list[dict]:
+        """Configured iPhones and the address that answered (None: none did)."""
+        with self.lock:
+            return [{"udid": d["udid"], "hosts": d["hosts"],
+                     "reachable_host": (self.reachable.get(d["udid"].lower()) or (None, None))[1]}
+                    for d in self.configured]
 
     def run(self) -> None:
         while True:
@@ -525,12 +581,12 @@ def main() -> int:
         print(f"USB mux path is not a socket: {args.socket}", file=sys.stderr)
         return 1
 
-    if args.status_file:
-        HostStatus(args.socket, args.status_file).start()
     static = None
     if args.static_devices:
         static = StaticDevices(args.static_devices)
         static.start()
+    if args.status_file:
+        HostStatus(args.socket, args.status_file, static=static).start()
     try:
         with RelayServer((args.host, args.port), args.socket, wifi=not args.usb_only,
                          static=static) as server:

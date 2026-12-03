@@ -10,21 +10,35 @@ The iPhone no longer needs the cable once the Mac can see it on Wi-Fi.
 - **Turning it off:** pass `--usb-only` to the relay.
 - **Display:** the container can't tell cable from Wi-Fi, so SideLoader may label a Wi-Fi connection as USB.
 
-## iPhone by fixed IP: other networks via Tailscale (macOS)
+## Remote access over NetBird (macOS)
 
-The relay can reach a paired iPhone at a fixed address when the Mac's own lookup doesn't list it. This covers a phone on another network over Tailscale, and a phone on the same Wi-Fi that macOS stopped listing.
+The relay can reach a paired iPhone at a fixed address when the Mac's own lookup doesn't list it. This covers a phone on another network over NetBird, and a phone on the same Wi-Fi that macOS stopped listing.
 
-- **Config:** `build/sideloop/data/static-devices.json`, read every 10 s; no restart needed.
+- **Dashboard:** Apps → **Remote access** (Apple mode) shows:
+  - this Mac's NetBird IP, name and dashboard URLs;
+  - NetBird peers, so you can find the iPhone's NetBird IP;
+  - each iPhone's fixed addresses, with which path is in use: **Mac sees it**, **Fixed IP …**, or **No address answers**.
+
+  Addresses saved there go to `build/sideloop/data/static-devices.json`, which the relay re-reads every 10 s.
+- **NetBird details** come from the Mac relay, which runs `netbird status --json` (read-only) every 30 s; the container can't see the Mac's NetBird service. The relay passes on only IPs, names and connection state, never keys or management URLs.
+- **File format:**
   ```json
-  {"devices": [{"udid": "00008160-…", "hosts": ["192.168.1.50", "100.101.102.103"]}]}
+  {"devices": [{"udid": "00008160-…", "hosts": ["100.92.1.9", "192.168.1.50"]}]}
   ```
-  `hosts` is tried in order. Each entry can be a LAN IP, a Tailscale IP or a MagicDNS name. The first one that answers on port 62078 is used.
-- **Same Wi-Fi, Tailscale off:** nothing changes. If macOS lists the phone, the normal path is used and the fixed address is ignored.
-- **Requirements:** the phone was trusted on this Mac over USB once, **Show this iPhone when on Wi-Fi** is on, and on another network Tailscale is connected on both the Mac and the iPhone. Pairing records still come from macOS.
+  `hosts` is tried in order; the first that answers on port 62078 is used.
+- **Same Wi-Fi, NetBird off:** nothing changes. If macOS lists the phone, the normal path is used.
+- **Requirements:**
+  - the phone was trusted on this Mac over USB once, with **Show this iPhone when on Wi-Fi** on;
+  - NetBird is connected on the Mac and the iPhone (`netbird up` on the Mac).
+
+  Pairing records still come from macOS.
 - **Limits:**
-  - iOS may suspend Tailscale in the background, so automatic renewals away from home can miss.
-  - The phone has to answer on port 62078 over the VPN. Check with `nc -vz <phone-ip> 62078`.
-- **Code:** `bin/lib/usbmux-relay.py` (`--static-devices`); tests are in `tests/test_usbmux_relay.py`. `./bin/build-docker.sh` reinstalls the relay.
+  - iOS may pause NetBird in the background, so automatic renewals away from home can wait.
+  - The phone must answer on port 62078 over NetBird. Check with `nc -vz <phone-netbird-ip> 62078`.
+- **Code:**
+  - `bin/lib/usbmux-relay.py` (`--static-devices`, NetBird status);
+  - `overlay/patch-remote-access.py`, `remote-ui.js`, `remote.css`;
+  - tests in `tests/test_usbmux_relay.py` and `tests/test_remote_access.py`.
 
 ## Android APK install (Apple/Android switch on Apps)
 
