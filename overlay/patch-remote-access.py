@@ -87,8 +87,8 @@ def _sl_ra_state_with_remote(self):
     result = _sl_ra_state(self)
     status = _sl_ra_status()
     fixed = {str(r.get("udid") or "").lower(): _sl_ra_hosts(r) for r in _sl_ra_fixed_rows()}
-    reach = {str(x.get("udid") or "").lower(): x.get("reachable_host")
-             for x in (status or {}).get("static") or [] if isinstance(x, dict)}
+    static = {str(x.get("udid") or "").lower(): x
+              for x in (status or {}).get("static") or [] if isinstance(x, dict)}
     netbird = (status or {}).get("netbird")
     result["remote_access"] = {
         "updated": status.get("updated") if status else None,
@@ -96,8 +96,10 @@ def _sl_ra_state_with_remote(self):
         "ui_port": config.PORT,
         "devices": [{"udid": d["udid"], "name": d.get("name"),
                      "hosts": fixed.get(d["udid"].lower(), []),
-                     "reachable_host": reach.get(d["udid"].lower()),
-                     "listed_by_mac": bool(d.get("live"))}
+                     "reachable_host": (static.get(d["udid"].lower()) or {}).get("reachable_host"),
+                     "via_fixed": bool((static.get(d["udid"].lower()) or {}).get("in_use")),
+                     "listed": bool(d.get("live")),
+                     "reachable": bool((d.get("live") or {}).get("reachable"))}
                     for d in result.get("registered") or []],
     }
     return result

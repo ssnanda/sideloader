@@ -107,15 +107,17 @@ class ServerBlockTests(unittest.TestCase):
                 "updated": int(time.time()),
                 "netbird": {"installed": True, "state": "Connected", "ip": "100.92.1.2",
                             "fqdn": "mac.netbird.selfhosted", "peers": []},
-                "static": [{"udid": UDID, "hosts": ["100.92.1.9"], "reachable_host": "100.92.1.9"}]}))
+                "static": [{"udid": UDID, "hosts": ["100.92.1.9"], "reachable_host": "100.92.1.9",
+                            "in_use": True}]}))
             (data / "static-devices.json").write_text(json.dumps(
                 {"devices": [{"udid": UDID, "hosts": ["100.92.1.9", "bad host"]}]}))
-            App, _ = self.load(data, [{"udid": UDID, "name": "S", "live": None}])
+            App, _ = self.load(data, [{"udid": UDID, "name": "S", "live": {"reachable": True}}])
             ra = App().state()["remote_access"]
             self.assertEqual(ra["netbird"]["ip"], "100.92.1.2")
             self.assertEqual(ra["ui_port"], 38080)
             self.assertEqual(ra["devices"], [{"udid": UDID, "name": "S", "hosts": ["100.92.1.9"],
-                                              "reachable_host": "100.92.1.9", "listed_by_mac": False}])
+                                              "reachable_host": "100.92.1.9", "via_fixed": True,
+                                              "listed": True, "reachable": True}])
 
     def test_stale_relay_report_is_ignored(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -158,7 +160,8 @@ class RelayNetbirdTests(unittest.TestCase):
         summary = RELAY.summarize_netbird(self.SAMPLE)
         self.assertEqual(summary["ip"], "100.92.1.2")
         self.assertEqual(summary["peers"][0], {"name": "iphone.nb", "ip": "100.92.1.9",
-                                               "connected": True, "connection": "P2P"})
+                                               "connected": True, "connection": "P2P",
+                                               "status": "Connected"})
         self.assertNotIn("SECRET", json.dumps(summary))
         self.assertNotIn("mgmt", json.dumps(summary))
 
@@ -177,7 +180,9 @@ class RelayNetbirdTests(unittest.TestCase):
             static = RELAY.StaticDevices(str(path), probe=lambda h: h == "100.92.1.9")
             static.refresh()
             self.assertEqual(static.view(), [{"udid": UDID, "hosts": ["10.0.0.1", "100.92.1.9"],
-                                              "reachable_host": "100.92.1.9"}])
+                                              "reachable_host": "100.92.1.9", "in_use": True}])
+            # macOS lists it itself (same Wi-Fi): the fixed address answers but is not in use.
+            self.assertFalse(static.view({UDID.lower()})[0]["in_use"])
 
 
 if __name__ == "__main__":

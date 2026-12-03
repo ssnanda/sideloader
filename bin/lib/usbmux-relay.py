@@ -146,6 +146,7 @@ def summarize_netbird(data: dict) -> dict:
             peers.append({"name": str(peer.get("fqdn") or "")[:120],
                           "ip": _clean_ip(peer.get("netbirdIp")),
                           "connected": str(peer.get("status") or "").lower() == "connected",
+                          "status": str(peer.get("status") or "")[:24],
                           "connection": str(peer.get("connectionType") or "")[:16]})
     management = data.get("management") or {}
     return {"installed": True,
@@ -208,7 +209,7 @@ class HostStatus(threading.Thread):
                     "mapped": sorted(set(known.values())),
                     "wifi_macs": known,
                     "netbird": netbird_status(),
-                    "static": self.static.view() if self.static is not None else [],
+                    "static": self.static.view(listed) if self.static is not None else [],
                 }
                 directory = os.path.dirname(self.path)
                 if os.path.isdir(directory):
@@ -296,12 +297,16 @@ class StaticDevices(threading.Thread):
             self.reachable = found
             self.configured = configured
 
-    def view(self) -> list[dict]:
-        """Configured iPhones and the address that answered (None: none did)."""
+    def view(self, listed: set[str] = frozenset()) -> list[dict]:
+        """Configured iPhones, the address that answered (None: none did), and whether the
+        relay is serving it (in_use: macOS does not list the iPhone itself)."""
         with self.lock:
-            return [{"udid": d["udid"], "hosts": d["hosts"],
-                     "reachable_host": (self.reachable.get(d["udid"].lower()) or (None, None))[1]}
-                    for d in self.configured]
+            rows = []
+            for d in self.configured:
+                host = (self.reachable.get(d["udid"].lower()) or (None, None))[1]
+                rows.append({"udid": d["udid"], "hosts": d["hosts"], "reachable_host": host,
+                             "in_use": host is not None and d["udid"].lower() not in listed})
+            return rows
 
     def run(self) -> None:
         while True:

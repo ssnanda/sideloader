@@ -14,8 +14,11 @@ function slRemoteBadge(ra) {
 }
 
 function slRemoteRoute(d) {
-  if (d.listed_by_mac) return ["ok", "Mac sees it"];
-  if (d.reachable_host) return ["ok", "Fixed IP " + d.reachable_host];
+  if (d.via_fixed && d.reachable) return ["ok", "Via fixed IP " + d.reachable_host];
+  if (d.via_fixed) return ["warn", "Fixed IP answers; phone locked?"];
+  if (d.reachable) return ["ok", "Mac reaches it (Wi-Fi/USB)"];
+  if (d.listed) return ["warn", "Listed by Mac, not reachable"];
+  if (d.reachable_host) return ["ok", "Fixed IP answers " + d.reachable_host];
   if ((d.hosts || []).length) return ["warn", "No address answers"];
   return ["", "Not set"];
 }
@@ -44,7 +47,7 @@ function slRemoteView() {
     </div>`;
   }).join("") || `<p class="sl-ra-hint">Add an iPhone first.</p>`;
   const peerRows = peers.length ? `<table class="sl-ra-peers"><thead><tr><th>Peer</th><th>NetBird IP</th><th>Status</th></tr></thead><tbody>${
-    peers.map(p => `<tr><td>${esc(p.name || "—")}</td><td><code>${esc(p.ip)}</code></td><td>${p.connected ? "Connected" + (p.connection ? " · " + esc(p.connection) : "") : "Offline"}</td></tr>`).join("")
+    peers.map(p => `<tr><td>${esc(p.name || "—")}</td><td><code>${esc(p.ip)}</code></td><td>${p.connected ? "Connected" + (p.connection ? " · " + esc(p.connection) : "") : esc(p.status || "Offline")}</td></tr>`).join("")
   }</tbody></table>` : `<p class="sl-ra-hint">${nb && nb.state === "Connected" ? "No peers reported." : "Peers appear once the Mac is connected to NetBird."}</p>`;
   return `<details class="sect sl-remote" id="sl-remote" ${slRemoteOpen ? "open" : ""}>
     <summary><b>Remote access</b><span class="sl-ra-badge ${level}">${esc(label)}</span></summary>
