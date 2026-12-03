@@ -8,6 +8,15 @@ directly, which the Docker Desktop VM cannot reach. macOS usbmuxd will tunnel
 a Connect to a Wi-Fi device just like a USB one, so the relay presents Wi-Fi
 devices as tunnelled ("USB") devices. After a successful Connect the socket
 carries device traffic and the relay becomes a plain byte pipe again.
+
+Fixed-IP iPhones (--static-devices): a JSON file names paired iPhones by UDID
+and one or more addresses (a LAN IP, a Tailscale IP or name). When macOS
+usbmuxd does not list such an iPhone but one of its addresses answers on the
+lockdown port (62078), the relay lists it as a tunnelled device and serves its
+Connect itself with a plain TCP connection to that address. Pairing records
+still come from macOS usbmuxd (ReadPairRecord is passed through), so the iPhone
+must have been trusted on this Mac over USB once, with Wi-Fi sync turned on.
+A phone that macOS usbmuxd lists is always reached the normal way.
 """
 
 from __future__ import annotations
@@ -176,11 +185,153 @@ def _recv_exact(sock: socket.socket, size: int) -> bytes:
     return data
 
 
+# --- Fixed-IP iPhones ------------------------------------------------------
+LOCKDOWN_PORT = 62078
+STATIC_BASE = 0x51000000  # DeviceIDs the relay hands out; far above usbmuxd's own
+UDID = re.compile(r"^[0-9A-Fa-f-]{20,64}$")
+HOSTNAME = re.compile(r"^[A-Za-z0-9.:%-]{1,253}$")
+PROBE_INTERVAL = 10
+PROBE_TIMEOUT = 2.0
+
+
+def load_static_devices(path: str) -> list[dict]:
+    """[{"udid", "hosts": [..]}] from {"devices": [{"udid", "host" | "hosts"}]}; bad rows skipped."""
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    rows = data.get("devices") if isinstance(data, dict) else None
+    devices, seen = [], set()
+    for row in rows if isinstance(rows, list) else []:
+        if not isinstance(row, dict) or not UDID.match(str(row.get("udid") or "")):
+            continue
+        hosts = row.get("hosts")
+        if hosts is None:
+            hosts = [row.get("host")]
+        hosts = [h.strip() for h in hosts if isinstance(h, str) and HOSTNAME.match(h.strip())]
+        udid = row["udid"].strip()
+        if hosts and udid.lower() not in seen:
+            seen.add(udid.lower())
+            devices.append({"udid": udid, "hosts": hosts[:4]})
+    return devices
+
+
+def lockdown_reachable(host: str, port: int = LOCKDOWN_PORT, timeout: float = PROBE_TIMEOUT) -> bool:
+    try:
+        socket.create_connection((host, port), timeout=timeout).close()
+        return True
+    except OSError:
+        return False
+
+
+class StaticDevices(threading.Thread):
+    """Keeps, for each configured iPhone, the first address that answers on 62078."""
+
+    def __init__(self, path: str, probe=lockdown_reachable, interval: int = PROBE_INTERVAL) -> None:
+        super().__init__(daemon=True)
+        self.path, self.probe, self.interval = path, probe, interval
+        self.lock = threading.Lock()
+        self.ids: dict[str, int] = {}       # udid (lower) -> stable DeviceID
+        self.reachable: dict[str, tuple[str, str]] = {}  # udid (lower) -> (udid, host)
+
+    def refresh(self) -> None:
+        found = {}
+        for device in load_static_devices(self.path):
+            for host in device["hosts"]:
+                if self.probe(host):
+                    found[device["udid"].lower()] = (device["udid"], host)
+                    break
+        with self.lock:
+            for key in found:
+                self.ids.setdefault(key, STATIC_BASE + len(self.ids))
+            self.reachable = found
+
+    def run(self) -> None:
+        while True:
+            try:
+                self.refresh()
+            except Exception as exc:  # never let the relay die on a bad config
+                print(f"Fixed-IP iPhone check failed: {exc}", file=sys.stderr, flush=True)
+            time.sleep(self.interval)
+
+    def records(self, listed: set[str]) -> list[dict]:
+        """usbmuxd device records for reachable fixed-IP iPhones that usbmuxd does not list."""
+        with self.lock:
+            items = [(self.ids[k], udid) for k, (udid, _) in self.reachable.items() if k not in listed]
+        return [{"DeviceID": device_id, "MessageType": "Attached", "Properties": {
+                    "ConnectionType": "USB", "DeviceID": device_id, "SerialNumber": udid,
+                    "LocationID": 0, "ProductID": 0, "ConnectionSpeed": 480000000}}
+                for device_id, udid in sorted(items)]
+
+    def host_for(self, device_id: int):
+        with self.lock:
+            for key, (_, host) in self.reachable.items():
+                if self.ids.get(key) == device_id:
+                    return host
+        return None
+
+
+def add_static(message: dict, static) -> dict:
+    """Append reachable fixed-IP iPhones to a ListDevices reply."""
+    if static is None or not isinstance(message.get("DeviceList"), list):
+        return message
+    listed = {str(d.get("Properties", {}).get("SerialNumber") or "").lower()
+              for d in message["DeviceList"] if isinstance(d, dict)}
+    extra = static.records(listed)
+    return {**message, "DeviceList": message["DeviceList"] + extra} if extra else message
+
+
+def parse_connect(version: int, message: int, body: bytes):
+    """(DeviceID, TCP port) of a usbmuxd Connect request, else None."""
+    if version == 0 and message == BINARY_CONNECT and len(body) >= 6:
+        device_id, port = struct.unpack("<I", body[:4])[0], struct.unpack(">H", body[4:6])[0]
+        return device_id, port
+    if version == PLIST_VERSION and message == PLIST_MESSAGE:
+        try:
+            obj = plistlib.loads(body)
+        except Exception:
+            return None
+        if isinstance(obj, dict) and obj.get("MessageType") == "Connect":
+            device_id, raw = obj.get("DeviceID"), obj.get("PortNumber")
+            if isinstance(device_id, int) and isinstance(raw, int) and 0 <= raw <= 0xFFFF:
+                return device_id, int.from_bytes(raw.to_bytes(2, "little"), "big")  # ntohs
+    return None
+
+
+def result_message(version: int, tag: int, number: int) -> bytes:
+    if version == 0:
+        body = struct.pack("<I", number)
+        return HEADER.pack(HEADER.size + len(body), 0, BINARY_RESULT, tag) + body
+    body = plistlib.dumps({"MessageType": "Result", "Number": number})
+    return HEADER.pack(HEADER.size + len(body), PLIST_VERSION, PLIST_MESSAGE, tag) + body
+
+
+class Prefixed:
+    """A socket whose first recv calls return bytes already read from it."""
+
+    def __init__(self, sock: socket.socket, prefix: bytes) -> None:
+        self.sock, self.prefix = sock, prefix
+
+    def recv(self, size: int) -> bytes:
+        if self.prefix:
+            data, self.prefix = self.prefix[:size], self.prefix[size:]
+            return data
+        return self.sock.recv(size)
+
+    def sendall(self, data: bytes) -> None:
+        self.sock.sendall(data)
+
+    def shutdown(self, how: int) -> None:
+        self.sock.shutdown(how)
+
+
 class Session:
     """One client connection; parses usbmuxd framing until a Connect succeeds."""
 
-    def __init__(self, wifi: bool) -> None:
+    def __init__(self, wifi: bool, static=None) -> None:
         self.wifi = wifi
+        self.static = static
         self.raw = threading.Event()
         self.decided = threading.Event()
         self.connect_pending = False
@@ -244,8 +395,9 @@ class Session:
                 if isinstance(obj, dict):
                     if obj.get("MessageType") == "Result":
                         result = obj.get("Number")
-                    elif self.wifi:
-                        new = rewrite(obj)
+                    else:
+                        new = rewrite(obj) if self.wifi else obj
+                        new = add_static(new, self.static)
                         if new is not obj:
                             body = plistlib.dumps(new)
                             head = HEADER.pack(HEADER.size + len(body), version, message, tag)
@@ -262,6 +414,22 @@ class Session:
 
 class RelayHandler(socketserver.BaseRequestHandler):
     def handle(self) -> None:
+        static = getattr(self.server, "static", None)
+        client = self.request
+        if static is not None:
+            # libusbmuxd opens a new connection for every Connect, so a Connect to a
+            # fixed-IP iPhone is always the first message on its connection.
+            head = _recv_exact(self.request, HEADER.size)
+            parsed = Session._header(head)
+            body = b""
+            if parsed is not None:
+                length, version, message, tag = parsed
+                body = _recv_exact(self.request, length - HEADER.size)
+                target = parse_connect(version, message, body)
+                if target is not None and target[0] >= STATIC_BASE:
+                    self.serve_static(static, target, version, tag)
+                    return
+            client = Prefixed(self.request, head + body)
         try:
             upstream = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
             upstream.connect(self.server.unix_socket_path)
@@ -269,17 +437,38 @@ class RelayHandler(socketserver.BaseRequestHandler):
             print(f"USB relay connection failed: {exc}", file=sys.stderr, flush=True)
             return
 
-        session = Session(getattr(self.server, "wifi", True))
+        session = Session(getattr(self.server, "wifi", True), static)
         with upstream:
             client_to_upstream = threading.Thread(
                 target=self._run,
-                args=(session.client_to_upstream, self.request, upstream),
+                args=(session.client_to_upstream, client, upstream),
                 daemon=True,
             )
             client_to_upstream.start()
-            self._run(session.upstream_to_client, upstream, self.request)
+            self._run(session.upstream_to_client, upstream, client)
             session.decided.set()
             client_to_upstream.join()
+
+    def serve_static(self, static, target, version: int, tag: int) -> None:
+        """Answer a Connect to a fixed-IP iPhone with a direct TCP connection."""
+        device_id, port = target
+        host = static.host_for(device_id)
+        try:
+            if host is None:
+                raise OSError("iPhone not reachable at any configured address")
+            device = socket.create_connection((host, port), timeout=10)
+        except OSError as exc:
+            print(f"Fixed-IP connect to port {port} failed: {exc}", file=sys.stderr, flush=True)
+            self.request.sendall(result_message(version, tag, 3))  # connection refused
+            return
+        with device:
+            device.settimeout(None)
+            self.request.sendall(result_message(version, tag, 0))
+            back = threading.Thread(target=self._run, args=(Session._pipe, device, self.request),
+                                    daemon=True)
+            back.start()
+            self._run(Session._pipe, self.request, device)
+            back.join()
 
     @staticmethod
     def _run(step, source: socket.socket, destination: socket.socket) -> None:
@@ -298,9 +487,11 @@ class RelayServer(socketserver.ThreadingTCPServer):
     allow_reuse_address = True
     daemon_threads = True
 
-    def __init__(self, address: tuple[str, int], unix_socket_path: str, wifi: bool = True) -> None:
+    def __init__(self, address: tuple[str, int], unix_socket_path: str, wifi: bool = True,
+                 static=None) -> None:
         self.unix_socket_path = unix_socket_path
         self.wifi = wifi
+        self.static = static
         super().__init__(address, RelayHandler)
 
 
@@ -315,6 +506,8 @@ def parse_args() -> argparse.Namespace:
                         help="do not expose Wi-Fi iPhones to the container")
     parser.add_argument("--status-file", default="",
                         help="write host iPhone visibility (JSON) for SideLoader")
+    parser.add_argument("--static-devices", default="",
+                        help="JSON file of iPhones reached by fixed IP (LAN or Tailscale)")
     return parser.parse_args()
 
 
@@ -334,8 +527,13 @@ def main() -> int:
 
     if args.status_file:
         HostStatus(args.socket, args.status_file).start()
+    static = None
+    if args.static_devices:
+        static = StaticDevices(args.static_devices)
+        static.start()
     try:
-        with RelayServer((args.host, args.port), args.socket, wifi=not args.usb_only) as server:
+        with RelayServer((args.host, args.port), args.socket, wifi=not args.usb_only,
+                         static=static) as server:
             print(
                 f"USB relay listening on {args.host}:{args.port} -> {args.socket}"
                 f"{' (USB only)' if args.usb_only else ' (USB + Wi-Fi)'}",

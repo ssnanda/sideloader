@@ -9,6 +9,9 @@ SCOPE="gui/$(id -u)"
 RELAY="$ROOT_DIR/bin/lib/usbmux-relay.py"
 # Read by SideLoader (mounted at /data) to explain "offline" iPhones.
 STATUS_FILE="$ROOT_DIR/build/sideloop/data/host-devices.json"
+# iPhones reached by fixed IP (LAN or Tailscale) when macOS does not list them.
+# Format: {"devices": [{"udid": "00008160-...", "hosts": ["192.168.1.50", "100.101.102.103"]}]}
+STATIC_FILE="$ROOT_DIR/build/sideloop/data/static-devices.json"
 case "${1:-}" in
   install)
     PYTHON="$(command -v python3 || true)"
@@ -19,11 +22,11 @@ case "${1:-}" in
     if [[ -e "$PLIST" ]]; then
       launchctl bootout "$SCOPE" "$PLIST" >/dev/null 2>&1 || true
     fi
-    "$PYTHON" - "$PLIST" "$LABEL" "$PYTHON" "$RELAY" "$STATUS_FILE" <<'PY'
+    "$PYTHON" - "$PLIST" "$LABEL" "$PYTHON" "$RELAY" "$STATUS_FILE" "$STATIC_FILE" <<'PY'
 import plistlib
 import sys
 
-path, label, python, relay, status_file = sys.argv[1:]
+path, label, python, relay, status_file, static_file = sys.argv[1:]
 config = {
     "Label": label,
     "ProgramArguments": [
@@ -38,6 +41,8 @@ config = {
         "/var/run/usbmuxd",
         "--status-file",
         status_file,
+        "--static-devices",
+        static_file,
     ],
     "RunAtLoad": True,
     "KeepAlive": True,

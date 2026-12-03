@@ -67,8 +67,8 @@ Signing an IPA may be possible without an active phone connection. Installing or
 - [ ] Resume when devices become reachable.
 - [ ] Notify users about failures and approaching expiration.
 - [ ] Validate remote installation before enabling remote automation.
-- [ ] Profile-only renewal: install fresh profiles without re-signing or reinstalling when the same IPA and certificate are installed (`overlay/patch-profile-only.py`, `ALTSERVER_PROFILE_ONLY`). Code done; awaiting build and device test.
-- [ ] Own usbmuxd-protocol Wi-Fi bridge for iOS 17+ (port 62078 lockdown, fixed IPs, no netmuxd/AltKeeper). Scope pending.
+- [x] Profile-only renewal (`overlay/patch-profile-only.py`, `ALTSERVER_PROFILE_ONLY`). Verified on device S on 2026-12-03: all three apps renewed in 7–8 s with no reinstall.
+- [ ] Fixed-IP iPhones in the macOS relay (`--static-devices`, LAN or Tailscale, port 62078). Code done; awaiting Tailscale device test. Linux (netmuxd) not covered.
 
 ## Phase 5 — Automatic application updates
 

@@ -10,6 +10,22 @@ The iPhone no longer needs the cable once the Mac can see it on Wi-Fi.
 - **Turning it off:** pass `--usb-only` to the relay.
 - **Display:** the container can't tell cable from Wi-Fi, so SideLoader may label a Wi-Fi connection as USB.
 
+## iPhone by fixed IP: other networks via Tailscale (macOS)
+
+The relay can reach a paired iPhone at a fixed address when the Mac's own lookup doesn't list it. This covers a phone on another network over Tailscale, and a phone on the same Wi-Fi that macOS stopped listing.
+
+- **Config:** `build/sideloop/data/static-devices.json`, read every 10 s; no restart needed.
+  ```json
+  {"devices": [{"udid": "00008160-…", "hosts": ["192.168.1.50", "100.101.102.103"]}]}
+  ```
+  `hosts` is tried in order. Each entry can be a LAN IP, a Tailscale IP or a MagicDNS name. The first one that answers on port 62078 is used.
+- **Same Wi-Fi, Tailscale off:** nothing changes. If macOS lists the phone, the normal path is used and the fixed address is ignored.
+- **Requirements:** the phone was trusted on this Mac over USB once, **Show this iPhone when on Wi-Fi** is on, and on another network Tailscale is connected on both the Mac and the iPhone. Pairing records still come from macOS.
+- **Limits:**
+  - iOS may suspend Tailscale in the background, so automatic renewals away from home can miss.
+  - The phone has to answer on port 62078 over the VPN. Check with `nc -vz <phone-ip> 62078`.
+- **Code:** `bin/lib/usbmux-relay.py` (`--static-devices`); tests are in `tests/test_usbmux_relay.py`. `./bin/build-docker.sh` reinstalls the relay.
+
 ## Android APK install (Apple/Android switch on Apps)
 
 The top of **Apps** (`/#apps`) has an **Apple / Android** switch, remembered per browser. Apple keeps the existing flow unchanged.
