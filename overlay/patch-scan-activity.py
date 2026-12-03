@@ -70,19 +70,36 @@ def _sl_sa_scan(app, data):
     while app.health.snapshot().get("scanning") and time.time() - started < 90:
         time.sleep(0.5)
     app.health.scan()
+    status = _sl_ra_status() if "_sl_ra_status" in globals() else None
+    relay = {str(r.get("udid") or "").lower(): r for r in (status or {}).get("static") or []
+             if isinstance(r, dict)}
+    state = app.state()
+    pending = [d for d in state.get("registered") or []
+               if not d.get("live") and (relay.get(d["udid"].lower()) or {}).get("auto_host")
+               and not (relay.get(d["udid"].lower()) or {}).get("error")]
+    if pending:
+        # The relay found these on the LAN and checks them every 10 s; give it one round.
+        for d in pending:
+            _sl_sa_note(f"{d.get('name')}: found on Wi-Fi at {relay[d['udid'].lower()]['auto_host']}; "
+                        "waiting for the Mac relay to confirm")
+        time.sleep(12)
+        app.health.scan()
+        state = app.state()
     snapshot = app.health.snapshot()
     if not snapshot.get("muxer"):
         _sl_sa_note("Device service not reachable: is the Mac relay running? (bin/lib/macos-relay.sh install)")
-    state = app.state()
     registered = state.get("registered") or []
     for d in registered:
         _sl_sa_note(_sl_sa_line(d))
+        row = relay.get(d["udid"].lower()) or {}
+        if not d.get("live") and row.get("auto_host") and row.get("error"):
+            _sl_sa_note(f"{d.get('name')}: on Wi-Fi at {row['auto_host']}, but the Mac relay can't reach it: "
+                        f"{row['error']}")
     known = {str(d.get("udid") or "").lower() for d in registered}
     for d in snapshot.get("devices") or []:
         if str(d.get("udid") or "").lower() not in known:
             _sl_sa_note(f"{d.get('name') or d.get('udid')}: found, not added")
-    status = _sl_ra_status() if "_sl_ra_status" in globals() else None
-    if status is not None and not status.get("listed"):
+    if status is not None and not status.get("listed") and not any(d.get("live") for d in registered):
         _sl_sa_note("The Mac lists no iPhones. On Wi-Fi, unlock the iPhone and scan again; "
                     "a sleeping iPhone is not listed. Or plug it in.")
     _sl_sa_note(f"Scan done in {time.time() - started:.0f} s")

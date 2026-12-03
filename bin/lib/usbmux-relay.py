@@ -368,6 +368,24 @@ def load_static_devices(path: str) -> list[dict]:
     return devices
 
 
+# host -> why the last lockdown probe failed (shown in host-devices.json and the relay log).
+PROBE_ERRORS: dict[str, str] = {}
+# errno 65 (EHOSTUNREACH) on a LAN address the Mac can otherwise reach: macOS Local Network
+# privacy is blocking this process (a LaunchAgent gets no prompt it can show).
+LOCAL_NETWORK_HINT = ("blocked by macOS Local Network privacy: System Settings > Privacy & Security > "
+                      "Local Network, turn on Python, then run: bin/lib/macos-relay.sh install")
+
+
+def _probe_error(host: str, exc: BaseException) -> None:
+    code = getattr(exc, "errno", None)
+    text = f"{type(exc).__name__}: {exc}"[:160]
+    if code == 65 and not host.startswith("100."):  # not a NetBird (100.64.0.0/10) address
+        text = f"{text} ({LOCAL_NETWORK_HINT})"
+    if PROBE_ERRORS.get(host) != text:
+        print(f"lockdown probe {host}: {text}", file=sys.stderr, flush=True)
+    PROBE_ERRORS[host] = text
+
+
 def lockdown_reachable(host: str, port: int = LOCKDOWN_PORT, timeout: float = PROBE_TIMEOUT) -> bool:
     """True when lockdownd answers QueryType. A bare TCP accept is not enough: iOS accepts
     port 62078 over NetBird but resets every lockdown request arriving that way."""
@@ -381,9 +399,13 @@ def lockdown_reachable(host: str, port: int = LOCKDOWN_PORT, timeout: float = PR
             if not 0 < length <= 65536:
                 return False
             reply = plistlib.loads(_recv_exact(sock, length))
-    except (OSError, ValueError, struct.error, plistlib.InvalidFileException):
+    except (OSError, ValueError, struct.error, plistlib.InvalidFileException) as exc:
+        _probe_error(host, exc)
         return False
-    return isinstance(reply, dict) and reply.get("Type") == "com.apple.mobile.lockdown"
+    ok = isinstance(reply, dict) and reply.get("Type") == "com.apple.mobile.lockdown"
+    if ok:
+        PROBE_ERRORS.pop(host, None)
+    return ok
 
 
 def lockdown_udid(host: str, port: int = LOCKDOWN_PORT, timeout: float = 3.0):
@@ -497,7 +519,10 @@ class StaticDevices(threading.Thread):
                 manual = [h for h in d["hosts"] if h not in found_hosts]
                 # The discovered address in use, else the first one found (None: none found).
                 auto = host if host in found_hosts else (found_hosts[0] if found_hosts else None)
-                rows.append({"udid": d["udid"], "hosts": manual, "auto_host": auto,
+                tried = [h for h in d["hosts"] if h in PROBE_ERRORS]
+                skipped = d["udid"].lower() in listed  # macOS serves it; not probed
+                error = None if host or skipped else (PROBE_ERRORS[tried[0]] if tried else None)
+                rows.append({"udid": d["udid"], "hosts": manual, "auto_host": auto, "error": error,
                              "reachable_host": host,
                              "in_use": host is not None and d["udid"].lower() not in listed})
             return rows

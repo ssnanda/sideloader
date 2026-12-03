@@ -279,8 +279,22 @@ class LanDiscoveryTests(unittest.TestCase):
             static = RELAY.StaticDevices(str(Path(tmp) / "none.json"),
                                          probe=lambda h: h == "192.168.20.80", discovery=lan)
             static.refresh()
-            self.assertEqual(static.view(), [{"udid": self.UDID, "hosts": [], "auto_host": "192.168.20.80",
+            self.assertEqual(static.view(), [{"udid": self.UDID, "hosts": [], "auto_host": "192.168.20.80", "error": None,
                                               "reachable_host": "192.168.20.80", "in_use": True}])
             static.listed = {self.UDID.lower()}
             static.refresh()
             self.assertIsNone(static.view(static.listed)[0]["reachable_host"])
+
+    def test_unreachable_lan_address_reports_local_network_hint(self):
+        RELAY.PROBE_ERRORS.clear()
+        RELAY._probe_error("192.168.20.80", OSError(65, "No route to host"))
+        RELAY._probe_error("100.106.1.2", OSError(65, "No route to host"))
+        self.assertIn("Local Network", RELAY.PROBE_ERRORS["192.168.20.80"])
+        self.assertNotIn("Local Network", RELAY.PROBE_ERRORS["100.106.1.2"])
+        lan = RELAY.LanDiscovery(macs=lambda: {"74:d5:e8:5c:66:f0": self.UDID},
+                                 table=lambda: {"74:d5:e8:5c:66:f0": ["192.168.20.80"]})
+        with tempfile.TemporaryDirectory() as tmp:
+            static = RELAY.StaticDevices(str(Path(tmp) / "none.json"), probe=lambda h: False, discovery=lan)
+            static.refresh()
+            self.assertIn("Local Network", static.view()[0]["error"])
+        RELAY.PROBE_ERRORS.clear()

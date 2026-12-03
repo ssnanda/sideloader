@@ -182,7 +182,7 @@ class RelayNetbirdTests(unittest.TestCase):
             static = RELAY.StaticDevices(str(path), probe=lambda h: h == "100.92.1.9")
             static.refresh()
             self.assertEqual(static.view(), [{"udid": UDID, "hosts": ["10.0.0.1", "100.92.1.9"],
-                                              "auto_host": None, "reachable_host": "100.92.1.9",
+                                              "auto_host": None, "error": None, "reachable_host": "100.92.1.9",
                                               "in_use": True}])
             # macOS lists it itself (same Wi-Fi): the fixed address answers but is not in use.
             self.assertFalse(static.view({UDID.lower()})[0]["in_use"])
@@ -242,7 +242,7 @@ class DiscoveryTests(unittest.TestCase):
             empty = Path(folder) / "none.json"
             static = RELAY.StaticDevices(str(empty), probe=lambda h: True, discovery=discovery)
             static.refresh()
-            self.assertEqual(static.view(), [{"udid": UDID, "hosts": [], "auto_host": "100.106.194.227",
+            self.assertEqual(static.view(), [{"udid": UDID, "hosts": [], "auto_host": "100.106.194.227", "error": None,
                                               "reachable_host": "100.106.194.227", "in_use": True}])
             typed = Path(folder) / "typed.json"
             typed.write_text(json.dumps({"devices": [{"udid": UDID, "hosts": ["192.168.1.50"]}]}))
