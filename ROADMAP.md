@@ -23,6 +23,11 @@ Findings so far:
   but **not over NetBird**: it finds phones by Bonjour, which NetBird doesn't carry. No shortcut.
 - [x] Neither the Mac's Python nor the container has a crypto library, so the crypto is written in
   plain Python (SRP, Ed25519, X25519, ChaCha20-Poly1305, HKDF) or uses OpenSSL already in the image.
+- [x] On the local network, recent macOS reaches S only through CoreDevice and stops listing it in
+  usbmuxd, yet lockdown still answers on S's LAN address (2026-12-03). The relay now finds each
+  iPhone by its Wi-Fi MAC in the ARP/NDP tables and serves it directly. Order: USB, then macOS
+  Wi-Fi, then the LAN address. Limit: iOS uses a private MAC per Wi-Fi network, learned the first
+  time macOS lists the phone on that network.
 
 Stages (one at a time, each tested on the phone):
 

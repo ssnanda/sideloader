@@ -157,6 +157,74 @@ def announced_macs(seconds: float = 3.0) -> set[str]:
     return macs
 
 
+def _norm_mac(value: str) -> str:
+    """macOS `arp` drops leading zeros (0:e0:4c:...); pad each part back to two digits."""
+    parts = str(value).lower().split(":")
+    mac = ":".join(p.zfill(2) for p in parts) if len(parts) == 6 else ""
+    return mac if MAC.match(mac) else ""
+
+
+def neighbor_table(runner=subprocess.run) -> dict[str, list[str]]:
+    """Wi-Fi MAC -> IP addresses, from the Mac's ARP (IPv4) and NDP (IPv6) tables (both built in).
+    Entries can be stale; callers confirm each address with a lockdown request."""
+    table: dict[str, list[str]] = {}
+
+    def add(mac: str, ip: str) -> None:
+        mac = _norm_mac(mac)
+        if mac and ip and ip not in table.setdefault(mac, []):
+            table[mac].append(ip)
+
+    for command in (["/usr/sbin/arp", "-an"], ["/usr/sbin/ndp", "-an"]):
+        try:
+            output = runner(command, capture_output=True, text=True, timeout=5).stdout or ""
+        except (OSError, subprocess.SubprocessError):
+            continue
+        for line in output.splitlines():
+            parts = line.split()
+            if command[0].endswith("arp"):
+                # ? (192.168.20.80) at 74:d5:e8:5c:66:f0 on en0 ifscope [ethernet]
+                if len(parts) >= 4 and parts[2] == "at" and parts[1].startswith("("):
+                    add(parts[3], parts[1].strip("()"))
+            elif len(parts) >= 3 and ":" in parts[0] and parts[0] != "Neighbor":
+                # fe80::10a3:91da:446a:2167%en0  74:d5:e8:5c:66:f0  en0  23h59m56s S
+                add(parts[1], parts[0])
+    return table
+
+
+def _lan_order(ip: str) -> tuple[int, str]:
+    """IPv4 first, then global IPv6, then link-local IPv6."""
+    if ":" not in ip:
+        return (0, ip)
+    return (2, ip) if ip.lower().startswith("fe80:") else (1, ip)
+
+
+class LanDiscovery:
+    """Finds an iPhone on the Mac's own network when macOS does not list it.
+
+    Recent macOS reaches iPhones on Wi-Fi through CoreDevice and often stops listing them in
+    usbmuxd, although lockdown still answers on the phone's LAN address (seen 2026-12-03).
+    Each iPhone's Wi-Fi MAC is learned whenever usbmuxd lists it (HostStatus.known); here that
+    MAC is looked up in the ARP/NDP tables, and StaticDevices tries the addresses on 62078."""
+
+    def __init__(self, macs=lambda: {}, table=neighbor_table, limit: int = 4) -> None:
+        self.macs, self.table, self.limit = macs, table, limit
+
+    def found(self) -> dict[str, tuple[str, list[str]]]:
+        """udid (lower) -> (udid, candidate LAN addresses, best first)."""
+        known = self.macs() or {}
+        out: dict[str, tuple[str, list[str]]] = {}
+        for mac, ips in self.table().items():
+            udid = known.get(mac)
+            if not udid:
+                continue
+            # HostStatus stores udids lowercased; pairing records use Apple's case: modern
+            # 00008xxx-... UDIDs are uppercase, 40-hex ones lowercase.
+            udid = udid.upper() if "-" in udid else udid.lower()
+            row = out.setdefault(udid.lower(), (udid, []))[1]
+            row.extend(ip for ip in ips if ip not in row)
+        return {k: (u, sorted(ips, key=_lan_order)[:self.limit]) for k, (u, ips) in out.items()}
+
+
 # --- NetBird (read-only) -----------------------------------------------------
 # The container cannot see the Mac's NetBird daemon, so the relay reports a
 # summary: this Mac's NetBird IP/name and its peers (e.g. the iPhone's IP).
@@ -208,6 +276,8 @@ class HostStatus(threading.Thread):
         super().__init__(daemon=True)
         self.unix_socket_path, self.path, self.interval = unix_socket_path, path, interval
         self.static = static
+        # Wi-Fi MAC -> udid (lower); LanDiscovery reads it.
+        self.known = {k: v for k, v in (self._load().get("wifi_macs") or {}).items() if MAC.match(k)}
 
     def _load(self) -> dict:
         try:
@@ -217,7 +287,7 @@ class HostStatus(threading.Thread):
             return {}
 
     def run(self) -> None:
-        known = {k: v for k, v in (self._load().get("wifi_macs") or {}).items() if MAC.match(k)}
+        known = self.known
         while True:
             try:
                 listed = set()
@@ -229,6 +299,8 @@ class HostStatus(threading.Thread):
                     listed.add(udid.lower())
                     if wifi_mac(props):
                         known[wifi_mac(props)] = udid.lower()
+                if self.static is not None:
+                    self.static.listed = set(listed)
                 macs = announced_macs()
                 status = {
                     "updated": int(time.time()),
@@ -385,6 +457,7 @@ class StaticDevices(threading.Thread):
         self.ids: dict[str, int] = {}       # udid (lower) -> stable DeviceID
         self.reachable: dict[str, tuple[str, str]] = {}  # udid (lower) -> (udid, host)
         self.configured: list[dict] = []
+        self.listed: set[str] = set()      # udids macOS lists itself (set by HostStatus)
 
     def refresh(self) -> None:
         found = {}
@@ -392,11 +465,17 @@ class StaticDevices(threading.Thread):
         auto = self.discovery.found() if self.discovery is not None else {}
         for device in configured:
             hit = auto.pop(device["udid"].lower(), None)
-            device["auto_host"] = hit[1] if hit else None
-            if hit and hit[1] not in device["hosts"]:
-                device["hosts"] = device["hosts"] + [hit[1]]
-        configured += [{"udid": udid, "hosts": [ip], "auto_host": ip} for udid, ip in auto.values()]
+            found_hosts = ([hit[1]] if isinstance(hit[1], str) else list(hit[1])) if hit else []
+            device["auto_hosts"] = found_hosts
+            device["hosts"] = device["hosts"] + [h for h in found_hosts if h not in device["hosts"]]
+        for udid, hosts in auto.values():
+            hosts = [hosts] if isinstance(hosts, str) else list(hosts)
+            if hosts:
+                configured.append({"udid": udid, "hosts": hosts, "auto_hosts": hosts})
+        listed = set(self.listed)
         for device in configured:
+            if device["udid"].lower() in listed:
+                continue  # macOS already serves it (USB or Wi-Fi); don't probe the phone
             for host in device["hosts"]:
                 if self.probe(host):
                     found[device["udid"].lower()] = (device["udid"], host)
@@ -414,8 +493,11 @@ class StaticDevices(threading.Thread):
             rows = []
             for d in self.configured:
                 host = (self.reachable.get(d["udid"].lower()) or (None, None))[1]
-                manual = [h for h in d["hosts"] if h != d.get("auto_host")]
-                rows.append({"udid": d["udid"], "hosts": manual, "auto_host": d.get("auto_host"),
+                found_hosts = d.get("auto_hosts") or []
+                manual = [h for h in d["hosts"] if h not in found_hosts]
+                # The discovered address in use, else the first one found (None: none found).
+                auto = host if host in found_hosts else (found_hosts[0] if found_hosts else None)
+                rows.append({"udid": d["udid"], "hosts": manual, "auto_host": auto,
                              "reachable_host": host,
                              "in_use": host is not None and d["udid"].lower() not in listed})
             return rows
@@ -698,14 +780,19 @@ def main() -> int:
         print(f"USB mux path is not a socket: {args.socket}", file=sys.stderr)
         return 1
 
-    static = None
+    # Order the container sees: USB and macOS-listed Wi-Fi first (usbmuxd's own records), then
+    # iPhones macOS does not list, reached directly on the LAN (found by Wi-Fi MAC) or at a
+    # typed address. NetbirdDiscovery is not started: iOS resets lockdown requests that arrive
+    # over NetBird (tested 2026-12-03), so peers can't be identified or served that way.
+    static, lan = None, LanDiscovery()
     if args.static_devices:
-        # NetbirdDiscovery is not started: iOS resets lockdown requests that arrive over
-        # NetBird (tested 2026-12-03), so peers can't be identified or served that way.
-        static = StaticDevices(args.static_devices)
-        static.start()
+        static = StaticDevices(args.static_devices, discovery=lan)
     if args.status_file:
-        HostStatus(args.socket, args.status_file, static=static).start()
+        status = HostStatus(args.socket, args.status_file, static=static)
+        lan.macs = lambda: dict(status.known)
+        status.start()
+    if static is not None:
+        static.start()
     try:
         with RelayServer((args.host, args.port), args.socket, wifi=not args.usb_only,
                          static=static) as server:

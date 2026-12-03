@@ -249,3 +249,38 @@ class StaticDeviceTests(unittest.TestCase):
         with socket.create_connection(relay.server_address) as c:
             c.sendall(mux({"MessageType": "Connect", "DeviceID": 409, "PortNumber": 32498}))
             self.assertEqual(read_mux(c)["Number"], 0)
+
+
+class LanDiscoveryTests(unittest.TestCase):
+    UDID = "00008160-00052C6E1821400A"
+
+    def test_neighbor_table_reads_arp_and_ndp(self):
+        arp = ("? (192.168.20.80) at 74:d5:e8:5c:66:f0 on en0 ifscope [ethernet]\n"
+               "? (192.168.1.151) at 0:e0:4c:68:5a:15 on en6 ifscope permanent [ethernet]\n"
+               "? (192.168.1.9) at (incomplete) on en6 ifscope [ethernet]\n")
+        ndp = ("Neighbor                        Linklayer Address  Netif Expire    St Flgs Prbs\n"
+               "fe80::10a3:91da:446a:2167%en0   74:d5:e8:5c:66:f0  en0   23h59m56s S\n")
+        out = lambda cmd, **kw: type("R", (), {"stdout": arp if cmd[0].endswith("arp") else ndp})()
+        table = RELAY.neighbor_table(runner=out)
+        self.assertEqual(table["74:d5:e8:5c:66:f0"], ["192.168.20.80", "fe80::10a3:91da:446a:2167%en0"])
+        self.assertEqual(table["00:e0:4c:68:5a:15"], ["192.168.1.151"])
+        self.assertEqual(len(table), 2)
+
+    def test_found_maps_known_macs_ipv4_first(self):
+        lan = RELAY.LanDiscovery(macs=lambda: {"74:d5:e8:5c:66:f0": self.UDID.lower()},
+                                 table=lambda: {"74:d5:e8:5c:66:f0": ["fe80::1%en0", "2600::40", "192.168.20.80"],
+                                                "aa:bb:cc:dd:ee:ff": ["192.168.20.9"]})
+        self.assertEqual(lan.found(), {self.UDID.lower(): (self.UDID, ["192.168.20.80", "2600::40", "fe80::1%en0"])})
+
+    def test_static_devices_try_lan_hosts_unless_macos_lists_the_phone(self):
+        lan = RELAY.LanDiscovery(macs=lambda: {"74:d5:e8:5c:66:f0": self.UDID},
+                                 table=lambda: {"74:d5:e8:5c:66:f0": ["192.168.1.92", "192.168.20.80"]})
+        with tempfile.TemporaryDirectory() as tmp:
+            static = RELAY.StaticDevices(str(Path(tmp) / "none.json"),
+                                         probe=lambda h: h == "192.168.20.80", discovery=lan)
+            static.refresh()
+            self.assertEqual(static.view(), [{"udid": self.UDID, "hosts": [], "auto_host": "192.168.20.80",
+                                              "reachable_host": "192.168.20.80", "in_use": True}])
+            static.listed = {self.UDID.lower()}
+            static.refresh()
+            self.assertIsNone(static.view(static.listed)[0]["reachable_host"])

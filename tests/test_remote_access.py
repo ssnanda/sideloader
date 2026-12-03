@@ -333,3 +333,20 @@ class RouteLabelTests(unittest.TestCase):
             got = {d["name"]: d["connection"] for d in App().state()["registered"]}
             self.assertEqual(got, {"S": {"type": "NetBird", "address": "100.106.194.227"},
                                    "M": {"type": "USB", "address": ""}})
+
+    def test_found_on_lan_is_same_wifi_typed_is_fixed_ip(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            other = "00008030-001A2B3C4D5E6F70"
+            (data / "host-devices.json").write_text(json.dumps({
+                "updated": int(time.time()), "connections": {},
+                "static": [{"udid": UDID, "hosts": [], "auto_host": "192.168.20.80",
+                            "reachable_host": "192.168.20.80", "in_use": True},
+                           {"udid": other, "hosts": ["192.168.1.50"], "auto_host": None,
+                            "reachable_host": "192.168.1.50", "in_use": True}]}))
+            App, _ = ServerBlockTests().load(data, [
+                {"udid": UDID, "name": "S", "live": {"reachable": True}},
+                {"udid": other, "name": "M", "live": {"reachable": True}}])
+            got = {d["name"]: d["connection"] for d in App().state()["registered"]}
+            self.assertEqual(got, {"S": {"type": "Same Wi-Fi", "address": "192.168.20.80"},
+                                   "M": {"type": "Fixed IP", "address": "192.168.1.50"}})

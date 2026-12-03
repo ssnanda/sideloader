@@ -88,7 +88,11 @@ def _sl_ra_connection(device, status, static_row):
         return None
     if static_row.get("in_use") and static_row.get("reachable_host"):
         host = static_row["reachable_host"]
-        return {"type": "NetBird" if _sl_ra_netbird(host) else "Fixed IP", "address": host}
+        if _sl_ra_netbird(host):
+            return {"type": "NetBird", "address": host}
+        # Found on the Mac's own network by its Wi-Fi MAC (macOS didn't list it): same Wi-Fi.
+        same = host == static_row.get("auto_host")
+        return {"type": "Same Wi-Fi" if same else "Fixed IP", "address": host}
     seen = ((status or {}).get("connections") or {}).get(str(device.get("udid") or "").lower())
     if isinstance(seen, dict) and seen.get("type") == "USB":
         return {"type": "USB", "address": ""}
