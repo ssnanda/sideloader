@@ -5,6 +5,12 @@ let deviceAppBusy = false, deviceAppError = "";
 let appAddOpen = location.hash === "#apps-add";
 let sourceCatalog = [], sourceCatalogError = "", sourceCatalogBusy = false;
 let sourceCatalogLoaded = false;
+let slAutoUpdateBusy = false, slAutoUpdatingBundle = "";
+const slAutoUpdateAttempts = new Set();
+
+function slPreferredDevice(devices=S.registered || []) {
+  return devices.find(device => String(device.name || "").trim() === "S") || devices[0];
+}
 
 async function loadSourceCatalog() {
   if (sourceCatalogBusy) return;
@@ -20,6 +26,7 @@ async function loadSourceCatalog() {
   } finally {
     sourceCatalogBusy = false;
     render();
+    queueMicrotask(() => slMaybeAutoUpdate());
   }
 }
 
@@ -46,7 +53,7 @@ async function importSourceApp(item, installed=false, reinstallLatest=false, dev
     if (!r.app_id) throw new Error("No IPA was imported");
     await refresh();
     const imported = (S.apps || []).find(app => app.id === r.app_id);
-    const chosen = (S.registered || []).find(d => d.udid === (device || deviceAppTarget)) || (S.registered || [])[0];
+    const chosen = (S.registered || []).find(d => d.udid === (device || deviceAppTarget)) || slPreferredDevice();
     if (imported && chosen && reinstallLatest) {
       await slStartQuietInstall(imported, chosen.udid);
     } else if (imported && chosen) {
@@ -109,6 +116,35 @@ function slAvailableUpdate(row) {
   const latest = slLatestSource(row);
   return latest && slNewerVersion(latest.version,row.version,latest.buildVersion,row.build) ?
     latest : null;
+}
+
+async function slMaybeAutoUpdate() {
+  if (slAutoUpdateBusy || sourceCatalogBusy || !sourceCatalogLoaded ||
+      deviceAppBusy || !deviceAppScannedFor || S.job?.running || S.watcher?.running) return;
+  const device = (S.registered || []).find(d => d.udid === deviceAppScannedFor);
+  if (!device || String(device.name || "").trim() !== "S" || !device.live?.reachable) return;
+  if (slAutoUpdatingBundle) slAutoUpdatingBundle = "";
+  for (const row of deviceAppRows) {
+    const managed = (S.apps || []).find(app => deviceBundleMatches(row.bundle_id, app.bundle_id));
+    if (!managed) continue;
+    const latest = sourceCatalog.filter(src => src.bundleIdentifier === managed.bundle_id)
+      .sort((a,b) => slNewerVersion(a.version,b.version,a.buildVersion,b.buildVersion) ? -1 :
+        slNewerVersion(b.version,a.version,b.buildVersion,a.buildVersion) ? 1 : 0)[0];
+    if (!latest || !slNewerVersion(latest.version,row.version,latest.buildVersion,row.build)) continue;
+    const key = `${device.udid}:${managed.bundle_id}:${latest.version}:${latest.buildVersion || ""}`;
+    if (slAutoUpdateAttempts.has(key)) continue;
+    slAutoUpdateAttempts.add(key);
+    slAutoUpdateBusy = true;
+    slAutoUpdatingBundle = managed.bundle_id;
+    render();
+    try {
+      await importSourceApp(latest, true, true, device.udid);
+    } finally {
+      slAutoUpdateBusy = false;
+      render();
+    }
+    return;
+  }
 }
 
 function normalizedAppName(name) {
@@ -229,7 +265,7 @@ function slRemoteProfile(app) {
 
 function remoteAppsManager() {
   const remote = S.remote_server || {};
-  const device = (S.registered || [])[0];
+  const device = slPreferredDevice();
   const udid = device?.udid || "";
   const ready = remote.reachable && remote.account_ready && remote.paired && udid;
   const online = remote.reachable ? "Paired iPhone reachable through VPN" :
@@ -278,9 +314,12 @@ function remoteAppsManager() {
 function deviceAppsManager() {
   if (S.remote_server?.enabled) return remoteAppsManager();
   const devs = S.registered || [];
-  const chosen = devs.find(d => d.udid === deviceAppTarget) || devs[0];
+  const chosen = devs.find(d => d.udid === deviceAppTarget) || slPreferredDevice(devs);
   if (!chosen) return `<div class="foot">Connect an iPhone in Step 1 before managing apps.</div>`;
   const udid = chosen.udid;
+  if (String(chosen.name || "").trim() === "S" && chosen.live?.reachable &&
+      !deviceAppScannedFor && !deviceAppBusy) queueMicrotask(() => scanDeviceApps(udid));
+  queueMicrotask(() => slMaybeAutoUpdate());
   const scanned = deviceAppScannedFor === udid;
   const result = new Map();
   if (scanned) for (const row of deviceAppRows) {
@@ -349,7 +388,6 @@ function deviceAppsManager() {
     ${sourceCatalogError?`<div class="foot" style="color:var(--red)">Update check: ${esc(sourceCatalogError)}</div>`:""}
     ${scanned && sourceCatalogLoaded && availableUpdates.length ? `<div class="sl-update-summary">${availableUpdates.length} update${availableUpdates.length===1?"":"s"} available from saved sources</div>` : ""}
     <div class="sl-installed-title"><b>Installed apps</b>${scanned?`<span>${rows.length}</span>`:""}</div>
-    ${scanned ? sideLoaderAppIdPanel(rows) : ""}
     ${!scanned?'<div class="sl-empty-installed">Scan this iPhone to show installed apps and signing time remaining.</div>':""}
     <div class="list sl-app-list">${rows.map(row=>{
       const canResign = Boolean(row.managed || row.sourceMatch);
@@ -368,11 +406,12 @@ function deviceAppsManager() {
         </span>
         <span class="sl-app-actions">
           <button type="button" class="cap ${row.installed?"":"solid"}" ${row.sourceMatch&&!row.managed?`data-device-source-action="${esc(row.sourceMatch.bundleIdentifier)}"`:`data-device-app-action="${esc(row.managed?.bundle_id || row.bundle_id)}"`} ${disabled?"disabled":""}>${button}</button>
-          ${latestSource ? `<button type="button" class="cap sl-update-action" data-device-app-reinstall="${esc(row.bundle_id)}" ${busy||sourceCatalogBusy?"disabled":""}>Reinstall latest</button>` : ""}
+          ${latestSource ? `<button type="button" class="cap sl-update-action" data-device-app-reinstall="${esc(row.bundle_id)}" ${busy||sourceCatalogBusy?"disabled":""}>${slAutoUpdatingBundle===row.managed?.bundle_id?"Updating…":"Reinstall latest"}</button>` : ""}
           ${canResign?`<button type="button" class="cap sl-uninstall" data-device-app-remove="${esc(row.bundle_id)}" ${busy?"disabled":""}>Uninstall</button>`:""}
         </span>
       </div>`;
     }).join("")}</div>
+    ${scanned ? sideLoaderAppIdPanel(rows) : ""}
     ${appAddOpen?`<div class="sl-add-apps">${catalogMarkup}${importedMarkup}</div>`:""}
   </div>`;
 }
@@ -397,6 +436,10 @@ async function scanDeviceApps(udid) {
   } finally {
     deviceAppBusy = false;
     render();
+    if (deviceAppScannedFor === udid) {
+      if (!sourceCatalogLoaded && !sourceCatalogBusy) await loadSourceCatalog();
+      else queueMicrotask(() => slMaybeAutoUpdate());
+    }
   }
 }
 

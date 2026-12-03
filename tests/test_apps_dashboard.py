@@ -258,6 +258,7 @@ class DashboardPatchTests(unittest.TestCase):
 
     def test_apps_manager_shows_signing_days_remaining(self):
         ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
+        css=(ROOT/'overlay'/'apps-dashboard.css').read_text()
         self.assertIn('function signingDaysLeft(target, scannedExpiry=0)', ui)
         self.assertIn('Math.floor(seconds / 86400)', ui)
         self.assertIn('${days}d ${hours}h remaining', ui)
@@ -268,6 +269,10 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('Next expiration', ui)
         self.assertIn('Apple account quota unavailable', ui)
         self.assertIn('sideLoaderAppIdPanel(rows)', ui)
+        self.assertLess(ui.index('<div class="list sl-app-list">'),
+                        ui.index('${scanned ? sideLoaderAppIdPanel(rows) : ""}'))
+        self.assertIn('.sl-app-update-hint {color:var(--red)!important', css)
+        self.assertIn('.sl-update-summary {margin:8px 2px;color:var(--red)', css)
 
     def test_resign_all_starts_background_job_without_confirmation(self):
         ui=(ROOT/'overlay'/'apps-dashboard-ui.js').read_text()
@@ -325,7 +330,11 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('on("sideloader-add-app", "onclick"',wire)
         self.assertIn('data-source-app',wire)
         self.assertIn('loadSourceCatalog();',patch)
-        self.assertIn('scanDeviceApps((S.registered || [])[0].udid)',patch)
+        self.assertIn('slPreferredDevice()?.live?.reachable',patch)
+        self.assertIn('device.name || "").trim() === "S"', ui)
+        self.assertIn('async function slMaybeAutoUpdate()', ui)
+        self.assertIn('await importSourceApp(latest, true, true, device.udid)', ui)
+        self.assertIn('"Updating…":"Reinstall latest"', ui)
         self.assertNotIn("installed?'Update':'Install'",sources)
         self.assertNotIn("install_now:true",sources)
 

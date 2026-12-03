@@ -291,7 +291,10 @@ if load_catalog not in boot:
 boot_start = h.find('async function boot() {')
 boot_end = h.find('\nfunction renderAuth(', boot_start)
 boot = h[boot_start:boot_end]
-auto_scan = '  if (!deviceAppScannedFor && !deviceAppBusy && (S.registered || []).length) scanDeviceApps((S.registered || [])[0].udid);'
+old_auto_scan = '  if (!deviceAppScannedFor && !deviceAppBusy && (S.registered || []).length) scanDeviceApps(slPreferredDevice().udid);'
+auto_scan = '  if (!deviceAppScannedFor && !deviceAppBusy && slPreferredDevice()?.live?.reachable) scanDeviceApps(slPreferredDevice().udid);'
+if old_auto_scan in boot:
+    boot = boot.replace(old_auto_scan, auto_scan, 1)
 if auto_scan not in boot:
     if load_catalog not in boot:
         sys.exit('Apps dashboard patch: source catalog boot hook missing before auto scan')

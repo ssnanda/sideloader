@@ -10,12 +10,12 @@
   });
   root.querySelectorAll("[data-remote-resign]").forEach(button => button.onclick = () => {
     const app = (S.apps || []).find(item => item.id === button.dataset.remoteResign);
-    const udid = (S.registered || [])[0]?.udid;
+    const udid = slPreferredDevice()?.udid;
     if (app && udid) slInstall(app, udid, true);
   });
   root.querySelectorAll("[data-remote-latest]").forEach(button => button.onclick = () => {
     const app = (S.apps || []).find(item => item.id === button.dataset.remoteLatest);
-    const udid = (S.registered || [])[0]?.udid;
+    const udid = slPreferredDevice()?.udid;
     if (app && udid) slScreen("confirm", {
       appId: app.id, name: app.name, udid, installed:true,
       remoteAction:"latest", sourceId:button.dataset.remoteSource || ""
@@ -23,7 +23,7 @@
   });
   root.querySelectorAll("[data-remote-reinstall]").forEach(button => button.onclick = () => {
     const app = (S.apps || []).find(item => item.id === button.dataset.remoteReinstall);
-    const udid = (S.registered || [])[0]?.udid;
+    const udid = slPreferredDevice()?.udid;
     if (app && udid) slScreen("confirm", {
       appId: app.id, name: app.name, udid, installed:true,
       remoteAction:"install"
