@@ -1,0 +1,59 @@
+# Sideloop roadmap
+
+Detailed phase history: [docs/roadmap/remote-access-resigning-auto-update.md](docs/roadmap/remote-access-resigning-auto-update.md).
+
+Ground rules for everything below:
+- USB and same-network Wi-Fi keep working exactly as today. New paths are fallbacks only.
+- No new third-party code or services. Ideas may be borrowed and reimplemented.
+- Same-network and USB installs use iOS lockdown (port 62078). iOS refuses lockdown over a VPN
+  (tested on S over NetBird, 2026-12-03), so installing away from home needs iOS 17+ remote pairing.
+
+## 1. Remote installs over NetBird (iOS 17+ remote pairing) — parked, test later
+
+Goal: renew (and later install) apps while the iPhone is on another network, over NetBird.
+
+How it works (the protocol Xcode and AltKeeper use):
+1. Pair once over USB; keep the pairing key (like `rp-pairing.plist`).
+2. Connect to the phone's remote-pairing port (usually TCP 49152) by its NetBird IP.
+3. Verify with the key and open an encrypted session.
+4. Open Apple's tunnel; inside it the phone offers its services (profiles, app install) as if on USB.
+
+Findings so far:
+- [x] macOS's own CoreDevice (`xcrun devicectl`) pairs with S and tunnels on the local network,
+  but **not over NetBird**: it finds phones by Bonjour, which NetBird doesn't carry. No shortcut.
+- [x] Neither the Mac's Python nor the container has a crypto library, so the crypto is written in
+  plain Python (SRP, Ed25519, X25519, ChaCha20-Poly1305, HKDF) or uses OpenSSL already in the image.
+
+Stages (one at a time, each tested on the phone):
+
+| # | Stage | Test |
+|---|---|---|
+| A | [ ] One-time pairing over USB, and the encrypted handshake | At home |
+| B | [ ] Open Apple's tunnel to the phone by IP (NetBird included); carry its traffic in Python, no TUN device | Home, then away |
+| C | [ ] Push a renewed profile through it (profile-only renewal), only when the phone is away | Home, then away |
+| D | [ ] Full app install through it (AFC + installation_proxy) | Later |
+| E | [ ] UI: "Remote (NetBird)" route, status, and pairing-key status | With C |
+
+Risks: stage B is the hardest (the tunnel carries raw packets, so the connection logic lives in
+Python). iOS may pause NetBird in the background, so unattended renewals away from home won't
+always connect. Many sessions of work.
+
+## 2. Long term: run Sideloop on OpenShift or a Linux box
+
+Goal: the Mac stops being required.
+
+| Host | Phone path | What's needed |
+|---|---|---|
+| Linux box at home | USB passthrough + same-network Wi-Fi | Run the relay (`bin/lib/usbmux-relay.py`) on Linux; it's Python and its fixed-IP lockdown path already works on a LAN. Replace the macOS-only parts (LaunchAgent, macOS usbmuxd discovery) with a systemd unit and Linux usbmuxd. |
+| Linux box away | NetBird | Section 1 (remote pairing). |
+| OpenShift | NetBird only (no USB, never on the phone's LAN) | Section 1 is **required**. Pair once over USB on a Mac or Linux box, then store the pairing key as a Secret. |
+
+Tasks:
+1. [ ] Make section 1 run inside the container, not only on the Mac (pure Python, so it can).
+2. [ ] Replace the AltKeeper sidecar in [deploy/openshift/remote-server.yaml](deploy/openshift/remote-server.yaml)
+   (and [overlay/remote_altkeeper.py](overlay/remote_altkeeper.py)) with the native engine; keep the NetBird sidecar.
+3. [ ] Run without extra privileges on OpenShift: no `/dev/net/tun`, no NET_ADMIN (hence the user-space tunnel in stage B).
+4. [ ] Store pairing keys, Apple session and certificate cache on a PVC/Secret; never in the image.
+5. [ ] Linux-box install path: systemd relay, USB passthrough (`/dev/bus/usb`), update `deploy/ubuntu-host.yml`.
+6. [ ] Anisette: currently the `dadoum/anisette-v3-server` container; decide whether to self-host it in the pod.
+7. [ ] Update the README and the in-app roadmap page ([overlay/roadmap.html](overlay/roadmap.html), still says Tailscale).

@@ -47,7 +47,8 @@ tunnel to S (`authenticationType: manualPairing`, `transportType: localNetwork`,
 `tunnelState: connected`). If that tunnel also forms over NetBird, Apple's Mac does the pairing
 and encryption, and SideLoader only needs a service client over the tunnel.
 
-1. [ ] Test: does CoreDevice reach S over NetBird (unplugged, other network)?
+1. [x] Test: does CoreDevice reach S over NetBird? **No** (2026-12-03: unplugged on another
+   network, `tunnelState: unavailable`; CoreDevice finds phones by Bonjour, which NetBird doesn't carry).
 2. [ ] Mac relay: find S's CoreDevice tunnel address and its service list (RSD).
 3. [ ] Mac relay: install a provisioning profile through `com.apple.misagent.shim.remote`.
 4. [ ] Wire profile-only renewal to use it when the phone is away.
