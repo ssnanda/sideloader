@@ -286,6 +286,9 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('Data stored',ui)
         self.assertIn('Total storage',ui)
         self.assertIn('inventory_observed_at',ui)
+        self.assertIn('data-column-filter=',ui)
+        self.assertIn('function columnValues(x)',ui)
+        self.assertIn("querySelectorAll('[data-column-filter]')",ui)
         self.assertIn('on("sideloader-all-installed-apps", "onclick", slOpenInstalledApps)',wire)
 
     def test_resign_all_starts_background_job_without_confirmation(self):
