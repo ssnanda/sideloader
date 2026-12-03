@@ -62,6 +62,10 @@ class DeviceAppInventoryTests(unittest.TestCase):
         self.assertEqual(apps[0]['bundle_id'],BUNDLE)
         self.assertEqual(apps[0]['signing_expiry'],1893456000)
         self.assertEqual(calls[0][:3],['ideviceinstaller','-u',UDID])
+        self.assertIn('StaticDiskUsage',calls[0])
+        self.assertIn('DynamicDiskUsage',calls[0])
+        self.assertIn('MinimumOSVersion',calls[0])
+        self.assertGreaterEqual(calls[0].count('--attribute'),20)
         self.assertNotIn('AltServer',str(calls))
 
     def test_detailed_inventory_exposes_observed_app_ids(self):

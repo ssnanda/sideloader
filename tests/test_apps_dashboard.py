@@ -284,6 +284,8 @@ class DashboardPatchTests(unittest.TestCase):
         self.assertIn('Copy for Claude / Codex',ui)
         self.assertIn('Last used',ui)
         self.assertIn('Data stored',ui)
+        self.assertIn('Total storage',ui)
+        self.assertIn('inventory_observed_at',ui)
         self.assertIn('on("sideloader-all-installed-apps", "onclick", slOpenInstalledApps)',wire)
 
     def test_resign_all_starts_background_job_without_confirmation(self):

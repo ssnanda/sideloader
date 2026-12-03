@@ -36,9 +36,25 @@ DETAIL_FIELDS = {
     'StaticDiskUsage': 'app_size_bytes',
     'DynamicDiskUsage': 'data_size_bytes',
     'UIFileSharingEnabled': 'file_sharing_enabled',
+    'LSSupportsOpeningDocumentsInPlace': 'documents_in_place_enabled',
+    'ITSAppUsesNonExemptEncryption': 'uses_non_exempt_encryption',
     'BetaReportsActive': 'beta_reports_active',
     'IsUpgradeable': 'upgradeable',
 }
+
+# ideviceinstaller otherwise returns a smaller default set. InstallationProxy
+# silently omits attributes unavailable on a particular iOS/app combination.
+INVENTORY_ATTRIBUTES = tuple(dict.fromkeys((
+    'CFBundleIdentifier', 'CFBundleDisplayName', 'CFBundleName',
+    'CFBundleShortVersionString', 'CFBundleVersion', 'ApplicationType',
+    'CFBundleExecutable', 'CFBundlePackageType', 'CFBundleDevelopmentRegion',
+    'MinimumOSVersion', 'UIDeviceFamily', 'CFBundleSupportedPlatforms',
+    'DTPlatformName', 'DTPlatformVersion', 'DTSDKName', 'DTXcode',
+    'SignerIdentity', 'SignerIdentityName', 'InstallDate', 'PurchaseDate',
+    'StaticDiskUsage', 'DynamicDiskUsage', 'UIFileSharingEnabled',
+    'LSSupportsOpeningDocumentsInPlace', 'ITSAppUsesNonExemptEncryption',
+    'BetaReportsActive', 'IsUpgradeable',
+)))
 
 
 def _safe_detail(value):
@@ -157,6 +173,8 @@ def inventory(udid, include_app_ids=False):
         if network:
             args.append('-n')
         args += ['list', '--user', '--xml']
+        for attribute in INVENTORY_ATTRIBUTES:
+            args += ['--attribute', attribute]
         try:
             response = _exec(args)
             if response.returncode == 0:
