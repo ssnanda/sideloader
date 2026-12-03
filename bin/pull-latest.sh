@@ -4,8 +4,10 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REPO_URL='https://github.com/ssnanda/sideloader.git'
-EXPECTED_REPO='ssnanda/sideloader'
+REPO_URL='https://github.com/ssnanda/sideloop.git'
+EXPECTED_REPO='ssnanda/sideloop'
+# The repository was renamed from sideloader; clones made before then still point there.
+OLD_REPO='ssnanda/sideloader'
 FORCE=false
 REPORT_ONLY=false
 
@@ -48,6 +50,12 @@ if [[ ! -d "$ROOT_DIR/.git" ]]; then
 fi
 cd "$ROOT_DIR"
 ORIGIN="$(git config --get remote.origin.url 2>/dev/null || true)"
+case "$ORIGIN" in
+  "https://github.com/$OLD_REPO"|"https://github.com/$OLD_REPO.git"|"git@github.com:$OLD_REPO.git"|"ssh://git@github.com/$OLD_REPO.git")
+    ORIGIN="${ORIGIN/$OLD_REPO/$EXPECTED_REPO}"
+    git remote set-url origin "$ORIGIN"
+    echo "Repository renamed: origin now $ORIGIN" ;;
+esac
 case "$ORIGIN" in
   "https://github.com/$EXPECTED_REPO"|"https://github.com/$EXPECTED_REPO.git"|"git@github.com:$EXPECTED_REPO.git"|"ssh://git@github.com/$EXPECTED_REPO.git") ;;
   *) echo "Unexpected origin '$ORIGIN'; expected $EXPECTED_REPO." >&2; exit 1 ;;

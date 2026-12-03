@@ -1,7 +1,7 @@
 # SideLoader — Remote Access, Re-Signing & Auto-Update Roadmap
 
 Planning date: November 22, 2026  
-Repository: https://github.com/ssnanda/sideloader
+Repository: https://github.com/ssnanda/sideloop
 
 ## Vision
 
