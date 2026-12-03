@@ -29,7 +29,7 @@ replace('out="$(mktemp)"\n',
 # Atomically reserve a single AltServer invocation BEFORE any network request.
 # If Docker exits, the job is cancelled or this shell is terminated, the
 # reservation remains blocked. It cannot be silently retried by the scheduler.
-if ! attempt_token="$(python3 -m sideloop.retry_guard begin)"; then
+if ! attempt_token="$(python3 -m sideloop.retry_guard begin "$$")"; then
   rm -f "$out"
   log "STOPPED: another signing attempt is already running; follow it in Activity"
   record blocked "single signing attempt already running"
@@ -37,6 +37,43 @@ if ! attempt_token="$(python3 -m sideloop.retry_guard begin)"; then
 fi
 log "One AltServer invocation started; another cannot launch concurrently"
 ''', "reserve before AltServer")
+
+# Repeat builds before 0.2.42 could retain the original reservation block
+# immediately after the canonical one. It reserved once, then stopped itself
+# as a duplicate. Remove every exact legacy copy after installing the canonical
+# block; saved app data and actual AltServer output are untouched.
+LEGACY_RESERVATION = '''# Atomically reserve a single AltServer invocation BEFORE any network request.
+# If Docker exits, the job is cancelled or this shell is terminated, the
+# reservation remains blocked. It cannot be silently retried by the scheduler.
+if ! attempt_token="$(python3 -m sideloop.retry_guard begin)"; then
+  rm -f "$out"
+  log "STOPPED: signing already attempted, running or blocked; review Activity before authorizing another run"
+  record blocked "single signing attempt already reserved or paused"
+  exit 73
+fi
+log "One AltServer invocation reserved; no further attempts will launch without a verified success or explicit resume"
+'''
+source = source.replace(LEGACY_RESERVATION, '')
+
+PRE_PID_RESERVATION = '''# Atomically reserve a single AltServer invocation BEFORE any network request.
+# If Docker exits, the job is cancelled or this shell is terminated, the
+# reservation remains blocked. It cannot be silently retried by the scheduler.
+if ! attempt_token="$(python3 -m sideloop.retry_guard begin)"; then
+  rm -f "$out"
+  log "STOPPED: another signing attempt is already running; follow it in Activity"
+  record blocked "single signing attempt already running"
+  exit 73
+fi
+log "One AltServer invocation started; another cannot launch concurrently"
+'''
+source = source.replace(PRE_PID_RESERVATION, '')
+
+# Normalize the pre-concurrency wording retained by older persistent checkouts.
+source = source.replace(
+    '  log "STOPPED: a previous signing attempt failed; review Activity and explicitly resume before retrying."\n'
+    '  record blocked "signing paused after a failed attempt"\n',
+    '  log "STOPPED: another signing attempt is already running; follow it in Activity."\n'
+    '  record blocked "signing attempt already running"\n')
 replace('python3 -m sideloop.retry_guard failed "$out" "$rc" || true',
         'python3 -m sideloop.retry_guard failed "$out" "$rc" "$attempt_token" || true',
         "error must refer to reserved invocation")

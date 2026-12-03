@@ -43,6 +43,23 @@ class RetryGuardTests(unittest.TestCase):
         self.assertIn("or 'if verify_completed_install; then' in _shell_text", patcher)
         self.assertIn("unrecognized existing STAGE 4 block", patcher)
 
+    def test_repeat_build_removes_legacy_duplicate_reservation(self):
+        patcher = (Path(__file__).resolve().parents[1] / "overlay" / "patch-one-attempt.py").read_text()
+        self.assertIn("LEGACY_RESERVATION", patcher)
+        self.assertIn("source.replace(LEGACY_RESERVATION, '')", patcher)
+        self.assertIn("source.replace(PRE_PID_RESERVATION, '')", patcher)
+        self.assertIn('retry_guard begin "$$"', patcher)
+
+    def test_legacy_running_record_without_pid_is_not_blocking(self):
+        guard.FILE.parent.mkdir(parents=True)
+        guard.FILE.write_text('{"phase":"running","blocked":true}')
+        self.assertFalse(guard.status()["blocked"])
+
+    def test_dead_owner_process_is_not_blocking(self):
+        guard.FILE.parent.mkdir(parents=True)
+        guard.FILE.write_text('{"phase":"running","blocked":true,"pid":999999999}')
+        self.assertFalse(guard.status()["blocked"])
+
     def test_repeat_build_normalizes_guard_before_remote_signing_branch(self):
         patcher = (Path(__file__).resolve().parents[1] / "overlay" / "patch-retry-guard.py").read_text()
         self.assertIn("Keep the guard at the method boundary", patcher)

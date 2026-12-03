@@ -54,8 +54,31 @@ main.sl-confirming > :not(header):not(#sources-action){display:none!important}
 #sources-action .source-danger{background:#b72c3b}
 .top-nav{position:sticky;top:0;z-index:25;display:flex;justify-content:flex-end;align-items:center;gap:12px;min-height:52px;padding:7px max(16px,calc((100vw - 760px)/2));background:color-mix(in srgb,Canvas 88%,transparent);backdrop-filter:blur(18px);border-bottom:1px solid #8883}
 .top-version{color:GrayText;font-size:13px}.top-settings{position:relative}.top-settings summary{list-style:none;color:#087cf2;cursor:pointer;padding:9px 12px}.top-settings summary::-webkit-details-marker{display:none}.top-menu{position:absolute;right:0;top:100%;min-width:180px;padding:7px;background:Canvas;border:1px solid #8884;border-radius:12px;box-shadow:0 12px 35px #0003}.top-menu a{display:block;padding:10px 12px;text-decoration:none;border-radius:8px}.top-menu a:hover,.top-menu a[aria-current]{background:ButtonFace}.top-signout{border:0;background:none;color:#087cf2;font:inherit;cursor:pointer;padding:9px 0}@media(hover:hover){.top-settings:hover .top-menu{display:block}.top-settings:not(:hover):not([open]) .top-menu{display:none}}
+/* Full-width color theme; matches theme.css */
+body{background:light-dark(#eaf0ff,#0c1126);color:light-dark(#0f1b3d,#f3f5ff);padding-bottom:0}
+a{color:light-dark(#2456e6,#82a8ff)}
+.top-nav{min-height:44px;padding:0 12px;background:linear-gradient(90deg,#2456e6,#7431e0 55%,#c81e78);border:0}
+.top-nav>a,.top-version,.top-settings summary,.top-signout{color:#fff}
+.top-nav>a{padding:6px 12px;border-radius:8px;font-size:14px;font-weight:650;text-decoration:none}
+.top-nav>a[aria-current]{background:#ffffff38;margin-right:auto}
+main{max-width:none;padding:10px 12px}
+main>header{min-height:0}
+h1{font-size:22px}
+section,#sources-action{background:light-dark(#fff,#171e3a);border-color:light-dark(#c5d0ee,#35406b)}
+section{margin:0;padding:12px 14px}
+.source-panel{margin:10px 0!important}
+section small,section>small,section p,label,.app small{color:light-dark(#4a5578,#b1bbdf)!important}
+button{background:#2456e6}
+.status{padding:7px 10px;background:light-dark(#d9e4ff,#202a52)}
+#sources{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:10px;margin-top:10px}
+#sources>section{border-top:4px solid #2456e6}
+#sources>section:nth-child(4n+2){border-top-color:#7431e0}
+#sources>section:nth-child(4n+3){border-top-color:#067689}
+#sources>section:nth-child(4n+4){border-top-color:#c81e78}
+.source-actions-row{margin:10px 0}
+@media(max-width:540px){.top-nav{gap:4px}.top-nav>a{padding:6px 8px}.top-version{display:none}}
 </style>
-</head><body><header class="top-nav"><span class="top-version" id="top-version">SideLoader</span><details class="top-settings"><summary>Settings</summary><nav class="top-menu"><a href="/sources" aria-current="page">Sources</a><a href="/roadmap">Roadmap</a></nav></details><button class="top-signout" id="top-signout">Sign Out</button></header><main><header><h1>Sources</h1></header><section id="sources-action" hidden aria-live="polite"></section>
+</head><body><header class="top-nav"><a href="/">Apps</a><a href="/sources" aria-current="page">Sources</a><span class="top-version" id="top-version">SideLoader</span><details class="top-settings"><summary>Settings</summary><nav class="top-menu"><a href="/sources" aria-current="page">Sources</a><a href="/roadmap">Roadmap</a></nav></details><button class="top-signout" id="top-signout">Sign Out</button></header><main><header><h1>Sources</h1></header><section id="sources-action" hidden aria-live="polite"></section>
 <div id="status" class="status" role="status">Loading sources…</div><div id="sources"></div>
 <div class="source-actions-row"><button type="button" id="show-add-source">Add source</button><button type="button" id="show-github-scan">Scan GitHub</button></div>
 <section id="add-source-panel" class="source-panel" hidden><div class="heading"><strong>Add source URL</strong></div>

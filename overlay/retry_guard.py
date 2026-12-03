@@ -64,6 +64,16 @@ def status():
     # They no longer block signing; begin() replaces them atomically.
     if record.get("phase") != "running":
         return {"blocked": False}
+    # Old reservations had no process identity and could survive forever after
+    # a rebuild or interrupted shell. A reservation blocks only while its
+    # owning refresh process is still alive.
+    try:
+        owner_pid = int(record.get("pid") or 0)
+        if owner_pid <= 0:
+            return {"blocked": False}
+        os.kill(owner_pid, 0)
+    except (OSError, TypeError, ValueError):
+        return {"blocked": False}
     if record.get("account") != _identity():
         return {"blocked": True, "code": "attempt_in_progress",
                 "reason": "signing_reserved",
@@ -124,7 +134,7 @@ def _classify(output, rc):
             "Check the iPhone and Activity diagnostics; retry only if the app is missing or needs re-signing.")
 
 
-def begin():
+def begin(pid=None):
     """Atomically reserve exactly one AltServer invocation; returns a secret-ish token.
 
     The token is not an Apple credential. It prevents a stale child from
@@ -136,8 +146,11 @@ def begin():
         if not key:
             raise RuntimeError("Save an Apple Account before installing")
         token = secrets.token_hex(20)
+        owner_pid = int(pid or os.getpid())
+        if owner_pid <= 0:
+            raise RuntimeError("Cannot reserve signing without a valid process ID")
         _write({"account": key, "phase": "running", "blocked": True,
-                "token": token, "since": int(time.time())})
+                "token": token, "pid": owner_pid, "since": int(time.time())})
         return token
 
 
@@ -211,9 +224,9 @@ def _cli():
         except RuntimeError as exc:
             print("SIGNING STOPPED:", exc)
             return 73
-    if command == "begin" and len(sys.argv) == 2:
+    if command == "begin" and len(sys.argv) in (2, 3):
         try:
-            print(begin())
+            print(begin(sys.argv[2] if len(sys.argv) == 3 else None))
             return 0
         except RuntimeError as exc:
             print("SIGNING STOPPED:", exc, file=sys.stderr)
