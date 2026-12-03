@@ -30,11 +30,11 @@ class RetryGuardTests(unittest.TestCase):
         guard.FILE = cfg.STATE / "sideloader-signing-block.json"
         guard.LOCK = cfg.STATE / ".sideloader-signing-block.lock"
 
-    def test_repeat_build_recognizes_existing_signing_banner(self):
+    def test_repeat_build_removes_retired_signing_pause_banner(self):
         patcher = (Path(__file__).resolve().parents[1] / "overlay" / "patch-retry-guard.py").read_text()
-        self.assertIn("if not already_has_banner:", patcher)
-        self.assertIn("'sideloader-resume' in page", patcher)
-        self.assertIn("'S.signing_guard.message' in page", patcher)
+        self.assertIn("banner_start = page.find", patcher)
+        self.assertIn("retired pause banner", patcher)
+        self.assertIn("page.replace(resume_wiring, '', 1)", patcher)
 
     def test_repeat_build_recognizes_newer_install_verification_wait(self):
         patcher = (Path(__file__).resolve().parents[1] / "overlay" / "patch-retry-guard.py").read_text()

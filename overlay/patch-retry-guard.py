@@ -143,58 +143,26 @@ python3 -m sideloop.retry_guard failed "$out" "$rc" || true
 n=$(( $(read_fails) + 1 )); echo "$n" > "$FAILS"''',
     "persist stop on failure")
 index = pkg / "index.html"
-# Older persistent checkouts already contain the warning banner, so the
-# usual one-time insertion anchor is gone. Migrate its condition in place.
-# An automatic renewal runs as jobs.auto and is reported as S.watcher.running,
-# not S.job. While either is signing, the reservation is expected, not a pause.
-old_warning = 'return `${S.signing_guard?.blocked ? `<div class="sect"'
-job_only_warning = 'return `${S.signing_guard?.blocked && (S.signing_guard.code !== "attempt_in_progress" || !S.job?.running) ? `<div class="sect"'
-new_warning = 'return `${S.signing_guard?.blocked && (S.signing_guard.code !== "attempt_in_progress" || !(S.job?.running || S.watcher?.running)) ? `<div class="sect"'
-source = index.read_text()
-for legacy in (old_warning, job_only_warning):
-    if legacy in source:
-        source = source.replace(legacy, new_warning, 1)
-index.write_text(source)
-# On a persistent checkout, the banner was installed on an earlier build.
-# It may have since acquired a running-state guard and timeout text. Treat
-# that as an existing installation rather than demanding the original anchor.
+# Remove the retired persistent-pause UI from new and repeat builds. An active
+# attempt is represented by the ordinary job/Activity progress UI; it is not a
+# failure and must never be labelled "paused" or offer a resume control.
 page = index.read_text()
-already_has_banner = (
-    'S.signing_guard?.blocked' in page
-    and 'sideloader-resume' in page
-    and 'Signing paused — no automatic retries' in page
-    and 'S.signing_guard.message' in page
-)
-if not already_has_banner:
-    replace(index,
-        'return `${settingsView()}${autoCard}${issues.map(',
-        '''return `${S.signing_guard?.blocked && (S.signing_guard.code !== "attempt_in_progress" || !(S.job?.running || S.watcher?.running)) ? `<div class="sect" style="border:1px solid #c93434;padding:14px;border-radius:12px">
-      <div style="font-weight:700;color:#c93434">Signing paused — no automatic retries</div>
-      <p style="margin:8px 0">${esc(S.signing_guard.message || "The previous signing/install attempt failed.")}</p>
-      <p style="margin:8px 0">${esc(S.signing_guard.action || "Review Activity and Copy Diagnostics.")}</p>
-      <small>Code: ${esc(S.signing_guard.code || "unknown")} · Last failure ${new Date((S.signing_guard.since || 0)*1000).toLocaleString()}</small>
-      <button type="button" class="cell action" id="sideloader-resume" style="margin-top:10px">Issue resolved — allow one new attempt</button>
-    </div>` : ""}${settingsView()}${autoCard}${issues.map(''',
-        "visible signing status")
+banner_start = page.find('return `${S.signing_guard?.blocked')
+content_start = page.find('${settingsView()}${autoCard}${issues.map(', banner_start)
+if banner_start >= 0:
+    if content_start < 0:
+        sys.exit("Signing concurrency migration: cannot locate end of retired pause banner")
+    page = page[:banner_start] + 'return `' + page[content_start:]
 
-replace(index,
-    '  on("sideloader-remove-account", "onclick",',
-    '''  if (S.signing_guard?.blocked) {
+resume_wiring = '''  if (S.signing_guard?.blocked) {
     root.querySelectorAll("[data-sign], #signall").forEach(b => b.disabled = true);
   }
   on("sideloader-resume", "onclick", () => {
     if (!window.confirm("Resume only after resolving the failure. One new signing attempt will be allowed; another failure pauses signing again. Continue?")) return;
     act(() => api("/api/signing/resume", {json:{acknowledge:true}}), "Signing resumed; one new attempt permitted");
   });
-  on("sideloader-remove-account", "onclick",''',
-    "manual resume UI")
-# A code-entry timeout is an explicit local cancellation, not an Apple
-# authentication failure. Keep the lock against automatic retries.
-page = index.read_text()
-page = page.replace('>Signing paused — no automatic retries</div>',
-                    '>${S.signing_guard?.code === "2fa_timeout" ? "Verification cancelled — no automatic retry" : "Signing paused — no automatic retries"}</div>')
-page = page.replace(' · Last failure ${new Date((S.signing_guard.since || 0)*1000).toLocaleString()}',
-                    ' · Since ${new Date((S.signing_guard.since || 0)*1000).toLocaleString()}')
+'''
+page = page.replace(resume_wiring, '', 1)
 index.write_text(page)
 
 print("Signing concurrency guard applied; failed attempts do not pause later runs.")
