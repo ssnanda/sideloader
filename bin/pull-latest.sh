@@ -39,7 +39,7 @@ command -v git >/dev/null 2>&1 || { echo 'Git is required.' >&2; exit 1; }
 
 if [[ ! -d "$ROOT_DIR/.git" ]]; then
   if [[ "$REPORT_ONLY" == true ]]; then echo 'No Git checkout to report.' >&2; exit 1; fi
-  DEST="$HOME/Projects/sideloader"
+  DEST="$HOME/Projects/sideloop"
   [[ ! -e "$DEST" ]] || { echo "Directory already exists: $DEST" >&2; exit 1; }
   mkdir -p "$(dirname "$DEST")"
   echo 'Cloning SideLoader from GitHub...'
