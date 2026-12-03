@@ -97,6 +97,36 @@ def usbmux_list(unix_socket_path: str) -> list[dict]:
     return [d.get("Properties", {}) for d in reply.get("DeviceList", []) if isinstance(d, dict)]
 
 
+def network_address(props: dict) -> str:
+    """The IP in a macOS usbmuxd NetworkAddress (BSD sockaddr: len, family, ...)."""
+    raw = props.get("NetworkAddress")
+    if not isinstance(raw, (bytes, bytearray)):
+        return ""
+    import ipaddress
+    try:
+        if len(raw) >= 8 and raw[1] == 2:
+            return str(ipaddress.IPv4Address(bytes(raw[4:8])))
+        if len(raw) >= 24 and raw[1] == 30:
+            return str(ipaddress.IPv6Address(bytes(raw[8:24])))
+    except ValueError:
+        pass
+    return ""
+
+
+def connections(props_list: list[dict]) -> dict:
+    """udid (lower) -> {"type": "USB" | "Wi-Fi", "address"}; a cable wins over Wi-Fi."""
+    out: dict[str, dict] = {}
+    for props in props_list:
+        udid = str(props.get("SerialNumber") or "").lower()
+        if not udid:
+            continue
+        if props.get("ConnectionType") == "USB":
+            out[udid] = {"type": "USB", "address": ""}
+        elif props.get("ConnectionType") == "Network" and out.get(udid, {}).get("type") != "USB":
+            out[udid] = {"type": "Wi-Fi", "address": network_address(props)}
+    return out
+
+
 def wifi_mac(props: dict) -> str:
     mac = str(props.get("EscapedFullServiceName") or "").split("@", 1)[0].lower()
     return mac if MAC.match(mac) else ""
@@ -191,7 +221,8 @@ class HostStatus(threading.Thread):
         while True:
             try:
                 listed = set()
-                for props in usbmux_list(self.unix_socket_path):
+                devices = usbmux_list(self.unix_socket_path)
+                for props in devices:
                     udid = str(props.get("SerialNumber") or "")
                     if not udid:
                         continue
@@ -208,6 +239,7 @@ class HostStatus(threading.Thread):
                     "unmatched_announced": len([m for m in macs if m not in known]),
                     "mapped": sorted(set(known.values())),
                     "wifi_macs": known,
+                    "connections": connections(devices),
                     "netbird": netbird_status(),
                     "static": self.static.view(listed) if self.static is not None else [],
                 }
@@ -265,11 +297,21 @@ def load_static_devices(path: str) -> list[dict]:
 
 
 def lockdown_reachable(host: str, port: int = LOCKDOWN_PORT, timeout: float = PROBE_TIMEOUT) -> bool:
+    """True when lockdownd answers QueryType. A bare TCP accept is not enough: iOS accepts
+    port 62078 over NetBird but resets every lockdown request arriving that way."""
     try:
-        socket.create_connection((host, port), timeout=timeout).close()
-        return True
-    except OSError:
+        with socket.create_connection((host, port), timeout=timeout) as sock:
+            sock.settimeout(timeout)
+            body = plistlib.dumps({"Label": "sideloader", "Request": "QueryType"})
+            sock.sendall(struct.pack(">I", len(body)) + body)
+            head = _recv_exact(sock, 4)
+            length = struct.unpack(">I", head)[0] if len(head) == 4 else 0
+            if not 0 < length <= 65536:
+                return False
+            reply = plistlib.loads(_recv_exact(sock, length))
+    except (OSError, ValueError, struct.error, plistlib.InvalidFileException):
         return False
+    return isinstance(reply, dict) and reply.get("Type") == "com.apple.mobile.lockdown"
 
 
 def lockdown_udid(host: str, port: int = LOCKDOWN_PORT, timeout: float = 3.0):
@@ -658,9 +700,9 @@ def main() -> int:
 
     static = None
     if args.static_devices:
-        discovery = NetbirdDiscovery()
-        discovery.start()
-        static = StaticDevices(args.static_devices, discovery=discovery)
+        # NetbirdDiscovery is not started: iOS resets lockdown requests that arrive over
+        # NetBird (tested 2026-12-03), so peers can't be identified or served that way.
+        static = StaticDevices(args.static_devices)
         static.start()
     if args.status_file:
         HostStatus(args.socket, args.status_file, static=static).start()

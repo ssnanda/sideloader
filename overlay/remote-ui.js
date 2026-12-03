@@ -13,16 +13,23 @@ function slRemoteBadge(ra) {
   return ["warn", "NetBird: " + (nb.state || "unknown")];
 }
 
+// "USB cable", "Wi-Fi 2600:…", "NetBird 100.…", "Fixed IP …" — how the iPhone is reached now.
+function slConnText(c) {
+  if (!c || !c.type) return "";
+  const name = c.type === "USB" ? "USB cable" : c.type;
+  return c.address ? name + " " + c.address : name;
+}
+function slConnSuffix(d) {
+  const text = slConnText(d && d.connection);
+  return text ? " · " + text : "";
+}
 function slRemoteRoute(d) {
-  const how = d.reachable_host && d.reachable_host === d.auto_host ? "Via NetBird " : "Via fixed IP ";
-  if (d.via_fixed && d.reachable) return ["ok", how + d.reachable_host];
-  if (d.via_fixed) return ["warn", "Fixed IP answers; phone locked?"];
-  if (d.reachable) return ["ok", "Mac reaches it (Wi-Fi/USB)"];
+  const c = d.connection;
+  if (c && d.reachable) return ["ok", slConnText(c)];
+  if (c) return ["warn", "Locked · " + slConnText(c)];
   if (d.listed) return ["warn", "Listed by Mac, not reachable"];
-  if (d.reachable_host) return ["ok", (d.reachable_host === d.auto_host ? "Found on NetBird " : "Fixed IP answers ") + d.reachable_host];
-  if (d.auto_host) return ["warn", "Found on NetBird, not answering"];
-  if ((d.hosts || []).length) return ["warn", "No address answers"];
-  return ["", "Not found on NetBird"];
+  if ((d.hosts || []).length) return ["warn", "Away · no address answers"];
+  return ["", "Away"];
 }
 
 function slRemoteView() {
@@ -44,7 +51,7 @@ function slRemoteView() {
     return `<div class="sl-ra-phone">
       <b>${esc(d.name || d.udid)}</b><span class="sl-ra-badge ${rl}">${esc(rt)}</span>
       <input class="fi" id="${esc(id)}" list="sl-nb-peers" autocomplete="off" spellcheck="false"
-        placeholder="${d.auto_host ? "Found on NetBird: " + esc(d.auto_host) + " (nothing to enter)" : "Found automatically on NetBird; optional extra IPs"}" value="${esc((d.hosts || []).join(", "))}">
+        placeholder="Optional: local IPs to try (e.g. home Wi-Fi IP)" value="${esc((d.hosts || []).join(", "))}">
       <button type="button" class="cap" data-remote-save="${esc(d.udid)}">Save</button>
     </div>`;
   }).join("") || `<p class="sl-ra-hint">Add an iPhone first.</p>`;
@@ -55,14 +62,15 @@ function slRemoteView() {
     <summary><b>Remote access</b><span class="sl-ra-badge ${level}">${esc(label)}</span></summary>
     <datalist id="sl-nb-peers">${peers.map(p => `<option value="${esc(p.ip)}">${esc(p.name)}</option>`).join("")}</datalist>
     ${mac}
-    <h4>iPhones: fixed addresses</h4>${phones}
+    <h4>iPhones: connection now</h4>${phones}
     <h4>NetBird peers</h4>${peerRows}
     <details class="sl-ra-help"><summary>How it works</summary><ol>
       <li>NetBird on the Mac and the iPhone, same NetBird network.</li>
       <li>The iPhone was trusted on this Mac over USB once, with "Show this iPhone when on Wi-Fi" on.</li>
-      <li>Nothing to enter: the Mac asks each NetBird peer for its device ID and matches it to your iPhones. Extra addresses (e.g. home Wi-Fi IP) are optional and tried first.</li>
+      <li><b>Installs and renewals need the iPhone on the Mac's local network</b> (Wi-Fi or USB). iOS refuses the install protocol (lockdown, port 62078) over NetBird; tested 2026-12-03.</li>
+      <li>Over NetBird you can open this dashboard from anywhere (address above).</li>
+      <li>Optional local addresses help when macOS stops listing an iPhone that is still on the Wi-Fi.</li>
       <li>On the same Wi-Fi the Mac reaches the iPhone directly; fixed addresses are only used when the Mac doesn't list it.</li>
-      <li>Away from home, keep NetBird connected and the iPhone unlocked. iOS can pause NetBird in the background, so automatic renewals may wait.</li>
     </ol></details>
   </details>`;
 }

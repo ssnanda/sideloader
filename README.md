@@ -12,34 +12,14 @@ The iPhone no longer needs the cable once the Mac can see it on Wi-Fi.
 
 ## Remote access over NetBird (macOS)
 
-The relay can reach a paired iPhone at a fixed address when the Mac's own lookup doesn't list it. This covers a phone on another network over NetBird, and a phone on the same Wi-Fi that macOS stopped listing.
+**Finding (tested 2026-12-03, iPhone S):** iOS answers lockdown (port 62078, used for installs and renewals) only on its local network. Over NetBird it accepts the TCP connection, then resets every request. **Installs and renewals therefore need the iPhone on the Mac's Wi-Fi or a USB cable.** Doing them remotely would need iOS 17's RemotePairing protocol, which is not built.
 
-- **Dashboard:** Apps → **Remote access** (Apple mode) shows:
-  - this Mac's NetBird IP, name and dashboard URLs;
-  - NetBird peers, so you can find the iPhone's NetBird IP;
-  - each iPhone's fixed addresses, with which path is in use: **Mac sees it**, **Fixed IP …**, or **No address answers**.
+What does work:
+- **Dashboard over NetBird:** Apps → **Remote access** shows this Mac's NetBird IP and name, the dashboard URL (`http://<mac-netbird-ip>:38080`) and the NetBird peers. The relay reads these with `netbird status --json` (read-only) and passes on only IPs, names and connection state.
+- **True connection type:** Step 1 and the panel show each iPhone as **USB cable**, **Wi-Fi \<address\>** or **Fixed IP \<address\>**, read from macOS usbmuxd. The container itself sees every phone as "USB" because the relay tunnels Wi-Fi phones.
+- **Local fixed addresses:** if macOS stops listing an iPhone that is still on the Wi-Fi, the relay reaches it at an address saved in the panel, stored in `build/sideloop/data/static-devices.json`. An address counts as answering only if lockdown replies.
 
-  **Nothing to enter for NetBird.** Every 60 s the relay asks each NetBird peer on port 62078 for its device ID (UDID), without a pairing session, and matches it to your iPhones. A peer is re-checked every 10 minutes.
-  Extra addresses (for example a home Wi-Fi IP) are optional. They are tried before the NetBird one, and saved to `build/sideloop/data/static-devices.json`, which the relay re-reads every 10 s.
-- **NetBird details** come from the Mac relay, which runs `netbird status --json` (read-only) every 30 s; the container can't see the Mac's NetBird service. The relay passes on only IPs, names and connection state, never keys or management URLs.
-- **File format:**
-  ```json
-  {"devices": [{"udid": "00008160-…", "hosts": ["100.92.1.9", "192.168.1.50"]}]}
-  ```
-  `hosts` is tried in order; the first that answers on port 62078 is used.
-- **Same Wi-Fi, NetBird off:** nothing changes. If macOS lists the phone, the normal path is used.
-- **Requirements:**
-  - the phone was trusted on this Mac over USB once, with **Show this iPhone when on Wi-Fi** on;
-  - NetBird is connected on the Mac and the iPhone (`netbird up` on the Mac).
-
-  Pairing records still come from macOS.
-- **Limits:**
-  - iOS may pause NetBird in the background, so automatic renewals away from home can wait.
-  - The phone must answer on port 62078 over NetBird. Check with `nc -vz <phone-netbird-ip> 62078`.
-- **Code:**
-  - `bin/lib/usbmux-relay.py` (`--static-devices`, NetBird status);
-  - `overlay/patch-remote-access.py`, `remote-ui.js`, `remote.css`;
-  - tests in `tests/test_usbmux_relay.py` and `tests/test_remote_access.py`.
+Code: `bin/lib/usbmux-relay.py`, `overlay/patch-remote-access.py`, `remote-ui.js`, `remote.css`; tests in `tests/test_usbmux_relay.py` and `tests/test_remote_access.py`.
 
 ## Android APK install (Apple/Android switch on Apps)
 

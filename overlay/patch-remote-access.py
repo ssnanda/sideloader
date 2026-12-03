@@ -45,7 +45,8 @@ def block(source, start, end, content, anchor, label, offset=0, at_end=False):
 
 
 SERVER_START, SERVER_END = "# SideLoader remote access v1 start\n", "# SideLoader remote access v1 end\n"
-SERVER = SERVER_START + '''import json as _sl_ra_json
+SERVER = SERVER_START + '''import ipaddress as _sl_ra_ip
+import json as _sl_ra_json
 import os as _sl_ra_os
 import re as _sl_ra_re
 
@@ -80,6 +81,24 @@ def _sl_ra_hosts(row):
     return [h for h in hosts if isinstance(h, str) and _SL_RA_HOST.match(h)][:4]
 
 
+def _sl_ra_connection(device, status, static_row):
+    """How SideLoader reaches the iPhone now: USB cable, Wi-Fi (macOS), or a fixed address
+    served by the relay (NetBird when it is in NetBird's 100.64.0.0/10 range)."""
+    if not device.get("live"):
+        return None
+    if static_row.get("in_use") and static_row.get("reachable_host"):
+        host = static_row["reachable_host"]
+        try:
+            netbird = _sl_ra_ip.ip_address(host) in _sl_ra_ip.ip_network("100.64.0.0/10")
+        except ValueError:
+            netbird = False
+        return {"type": "NetBird" if netbird else "Fixed IP", "address": host}
+    seen = ((status or {}).get("connections") or {}).get(str(device.get("udid") or "").lower())
+    if isinstance(seen, dict) and seen.get("type") in ("USB", "Wi-Fi"):
+        return {"type": seen["type"], "address": str(seen.get("address") or "")[:64]}
+    return None
+
+
 _sl_ra_state = App.state
 
 
@@ -90,6 +109,8 @@ def _sl_ra_state_with_remote(self):
     static = {str(x.get("udid") or "").lower(): x
               for x in (status or {}).get("static") or [] if isinstance(x, dict)}
     netbird = (status or {}).get("netbird")
+    for d in result.get("registered") or []:
+        d["connection"] = _sl_ra_connection(d, status, static.get(d["udid"].lower()) or {})
     result["remote_access"] = {
         "updated": status.get("updated") if status else None,
         "netbird": netbird if isinstance(netbird, dict) else None,
@@ -100,7 +121,8 @@ def _sl_ra_state_with_remote(self):
                      "auto_host": (static.get(d["udid"].lower()) or {}).get("auto_host"),
                      "via_fixed": bool((static.get(d["udid"].lower()) or {}).get("in_use")),
                      "listed": bool(d.get("live")),
-                     "reachable": bool((d.get("live") or {}).get("reachable"))}
+                     "reachable": bool((d.get("live") or {}).get("reachable")),
+                     "connection": d.get("connection")}
                     for d in result.get("registered") or []],
     }
     return result
@@ -158,6 +180,13 @@ css = (overlays / "remote.css").read_text().rstrip("\n") + "\n"
 h = block(h, "/* SideLoader remote access v1 css start */", "/* SideLoader remote access v1 css end */\n", css,
           "/* SideLoader Android v1 css end */\n", "CSS",
           offset=len("/* SideLoader Android v1 css end */\n"))
+
+DEV_OLD = 'd.live.reachable ? ["ok", "Connected"] : ["warn", "Locked"];'
+DEV_NEW = 'd.live.reachable ? ["ok", "Connected" + slConnSuffix(d)] : ["warn", "Locked" + slConnSuffix(d)]; /* SideLoader connection type */'
+if DEV_NEW not in h:
+    if h.count(DEV_OLD) != 1:
+        fail("dashboard", f"device status label: expected one anchor, got {h.count(DEV_OLD)}")
+    h = h.replace(DEV_OLD, DEV_NEW, 1)
 
 server_path.write_text(s)
 index_path.write_text(h)

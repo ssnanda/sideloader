@@ -68,7 +68,8 @@ Signing an IPA may be possible without an active phone connection. Installing or
 - [ ] Notify users about failures and approaching expiration.
 - [ ] Validate remote installation before enabling remote automation.
 - [x] Profile-only renewal (`overlay/patch-profile-only.py`, `ALTSERVER_PROFILE_ONLY`). Verified on device S on 2026-12-03: all three apps renewed in 7–8 s with no reinstall.
-- [ ] Fixed-IP iPhones in the macOS relay (`--static-devices`, LAN or NetBird, port 62078) and the Remote access panel (NetBird details, peers, per-iPhone addresses). Code done; awaiting NetBird device test. Linux (netmuxd) not covered.
+- [x] Remote install over NetBird via lockdown (port 62078): **not possible**. iOS resets lockdown requests over NetBird (tested 2026-12-03). The remaining option is iOS 17 RemotePairing (port 49152/RSD), not started.
+- [ ] Remote access panel: NetBird details, peers, true connection type (USB / Wi-Fi / Fixed IP). Code done; awaiting build.
 
 ## Phase 5 — Automatic application updates
 

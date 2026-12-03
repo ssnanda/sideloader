@@ -34,6 +34,7 @@ let slPlatformInner = false;
 function appsView() {
   return "";
 }
+const devState = d => !d.live ? ["", "Away"] : d.live.reachable ? ["ok", "Connected"] : ["warn", "Locked"];
 function wire() {
 }
 </script>'''
@@ -117,7 +118,8 @@ class ServerBlockTests(unittest.TestCase):
             self.assertEqual(ra["ui_port"], 38080)
             self.assertEqual(ra["devices"], [{"udid": UDID, "name": "S", "hosts": ["100.92.1.9"],
                                               "reachable_host": "100.92.1.9", "auto_host": None,
-                                              "via_fixed": True, "listed": True, "reachable": True}])
+                                              "via_fixed": True, "listed": True, "reachable": True,
+                                              "connection": {"type": "NetBird", "address": "100.92.1.9"}}])
 
     def test_stale_relay_report_is_ignored(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -249,3 +251,69 @@ class DiscoveryTests(unittest.TestCase):
             row = static.view()[0]
             self.assertEqual((row["hosts"], row["reachable_host"]), (["192.168.1.50"], "192.168.1.50"))
             self.assertEqual(row["auto_host"], "100.106.194.227")
+
+
+class ConnectionTypeTests(unittest.TestCase):
+    def test_relay_reads_cable_and_wifi_from_macos(self):
+        v6 = bytes([28, 30, 0, 0, 0, 0, 0, 0]) + bytes.fromhex("26001700" + "0e2084c0" + "10bbaceb" + "00e7b4c8")
+        v4 = bytes([16, 2, 0, 0, 192, 168, 1, 50]) + b"\0" * 8
+        props = [{"SerialNumber": "AAA", "ConnectionType": "Network", "NetworkAddress": v6},
+                 {"SerialNumber": "BBB", "ConnectionType": "Network", "NetworkAddress": v4},
+                 {"SerialNumber": "BBB", "ConnectionType": "USB"}]
+        self.assertEqual(RELAY.connections(props), {
+            "aaa": {"type": "Wi-Fi", "address": "2600:1700:e20:84c0:10bb:aceb:e7:b4c8"},
+            "bbb": {"type": "USB", "address": ""}})
+
+    def test_probe_needs_a_lockdown_answer_not_just_tcp(self):
+        import socketserver, threading, plistlib, struct
+
+        class Lockdown(socketserver.BaseRequestHandler):
+            def handle(self):
+                self.request.recv(4096)
+                body = plistlib.dumps({"Request": "QueryType", "Type": "com.apple.mobile.lockdown"})
+                self.request.sendall(struct.pack(">I", len(body)) + body)
+
+        class Resets(socketserver.BaseRequestHandler):  # what iOS does over NetBird
+            def handle(self):
+                self.request.recv(4096)
+
+        for handler, expected in ((Lockdown, True), (Resets, False)):
+            server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), handler)
+            server.daemon_threads = True
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                self.assertEqual(RELAY.lockdown_reachable("127.0.0.1", server.server_address[1], timeout=2),
+                                 expected)
+            finally:
+                server.shutdown()
+                server.server_close()
+
+    def test_server_labels_each_path(self):
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            other = "00008030-001A2B3C4D5E6F70"
+            (data / "host-devices.json").write_text(json.dumps({
+                "updated": int(time.time()),
+                "connections": {UDID.lower(): {"type": "Wi-Fi", "address": "2600::1"}},
+                "static": [{"udid": other, "hosts": ["100.106.1.2"], "reachable_host": "100.106.1.2",
+                            "in_use": True}]}))
+            App, _ = ServerBlockTests().load(data, [
+                {"udid": UDID, "name": "S", "live": {"reachable": True}},
+                {"udid": other, "name": "M", "live": {"reachable": True}},
+                {"udid": "00008000-0000000000000001", "name": "J", "live": None}])
+            state = App().state()
+            got = {d["name"]: d["connection"] for d in state["registered"]}
+            self.assertEqual(got, {"S": {"type": "Wi-Fi", "address": "2600::1"},
+                                   "M": {"type": "NetBird", "address": "100.106.1.2"},
+                                   "J": None})
+
+    def test_step1_label_patched_once(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = checkout(folder)
+            index = root / "sideloop" / "index.html"
+            index.write_text(index.read_text().replace(
+                "function wire() {",
+                "function wire() {"))
+            for _ in range(2):
+                self.assertEqual(run_patcher(root).returncode, 0)
+            self.assertEqual(index.read_text().count('"Connected" + slConnSuffix(d)'), 1)
