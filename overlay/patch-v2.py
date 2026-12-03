@@ -97,10 +97,12 @@ replace_once(index,
     '${t.signature.expiry ? "Re-sign" : "Install"}',
     '${t.installation?.state === "installed" ? "Re-sign" : "Install"}',
     't.installation?.state === "installed" ? "Re-sign"')
-replace_once(index,
-    'const due = onDev(d).some(({t}) => !t.signature.expiry || t.signature.expiry - S.now <= window);',
-    'const due = onDev(d).some(({t}) => t.installation?.state === "missing" || !t.signature.expiry || t.signature.expiry - S.now <= window);',
-    't.installation?.state === "missing" ||')
+# patch-device-hints.py later removes this banner; skip it on repeat builds.
+if 'an app needs re-signing' in index.read_text():
+    replace_once(index,
+        'const due = onDev(d).some(({t}) => !t.signature.expiry || t.signature.expiry - S.now <= window);',
+        'const due = onDev(d).some(({t}) => t.installation?.state === "missing" || !t.signature.expiry || t.signature.expiry - S.now <= window);',
+        't.installation?.state === "missing" ||')
 replace_once(index,
     'const s = sig(t), lr = t.signature.last_run, failed = lr && lr.result === "fail";',
     'const s = sig(t), lr = t.signature.last_run, failed = lr && lr.result === "fail";',

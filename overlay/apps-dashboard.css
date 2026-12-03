@@ -45,6 +45,7 @@
 .sl-phone-away>summary::-webkit-details-marker {display:none;}
 .sl-phone-away>summary::after {content:"Help ▾";margin-left:auto;font-size:12px;}
 .sl-phone-away>.sl-device-problem {margin:0 12px 12px;}
+.sl-away-error {color:var(--red);font-weight:700;}
 .sl-add-target {grid-column:1/-1;display:flex;align-items:center;gap:7px;font-size:13px;}
 .sl-system>summary {display:flex;align-items:center;flex-wrap:wrap;gap:4px 12px;padding:8px 14px;font-size:13px;cursor:pointer;list-style:none;}
 .sl-system>summary::-webkit-details-marker,.sl-app-ids>summary::-webkit-details-marker {display:none;}
@@ -66,7 +67,6 @@
 .sl-app-id-row code{overflow-wrap:anywhere;user-select:all}
 .sl-app-id-row strong{white-space:nowrap}
 .sl-app-id-row small{white-space:nowrap}
-.sl-app-id-empty{padding:12px 14px;color:var(--label-2);font-size:12px}
 .sl-installed-title {display:flex;align-items:center;gap:9px;margin:20px 2px 8px;font-size:18px;}
 .sl-installed-title span {font-size:12px;color:var(--label-2);background:var(--fill);border-radius:999px;padding:3px 8px;}
 .sl-empty-installed {padding:24px 14px;color:var(--label-2);border:1px dashed var(--sep);border-radius:12px;}

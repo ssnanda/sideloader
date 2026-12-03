@@ -9,6 +9,7 @@ that SideLoader cannot reach; the web UI and TapTether show it verbatim.
 Must run after patch-background-refresh.py.
 """
 
+import re
 import sys
 from pathlib import Path
 
@@ -20,11 +21,15 @@ MARK = "SideLoader device problems v1"
 
 server = package / "server.py"
 s = server.read_text()
-if MARK not in s:
-    s = s.rstrip("\n") + f'''
-
-
-# {MARK} start
+START, END = f"# {MARK} start\n", f"# {MARK} end\n"
+# Replace the block from earlier builds so new wording reaches existing checkouts.
+at = len(s)
+if START in s:
+    if s.count(START) != 1 or s.count(END) != 1:
+        raise SystemExit("Device problems patch: existing server block is damaged")
+    at = s.index(START)
+    s = s[:at] + s[s.index(END) + len(END):]
+block = f'''# {MARK} start
 import json as _sl_json
 
 _SL_HOST_STATUS = config.DATA / "host-devices.json"
@@ -100,21 +105,15 @@ def _sl_state_with_problems(self):
 App.state = _sl_state_with_problems
 # {MARK} end
 '''
-    server.write_text(s)
+server.write_text(s[:at].rstrip("\n") + "\n\n\n" + block + s[at:])
 
 index = package / "index.html"
 h = index.read_text()
-anchor = '  if (!c.auto_check) issues.push(["", "Automatic re-signing is off."]);\n'
-added = (
-    '  /* ' + MARK + ' */\n'
-    '  for (const d of devs) if (d.problem) issues.push([d.problem.level === "error" ? "bad" : "",\n'
-    '    `${d.problem.level === "error" ? "ERROR" : "WARNING"}: ${d.problem.title} Fix: ` +\n'
-    '    d.problem.steps.map((step, i) => `${i + 1}) ${step}`).join(" ")]);\n'
-)
-if MARK not in h:
-    if h.count(anchor) != 1:
-        raise SystemExit(f"Device problems patch: expected one issues anchor, found {h.count(anchor)}")
-    h = h.replace(anchor, added + anchor, 1)
-    index.write_text(h)
+# Each away phone shows its own problem and fix steps in Step 3, so drop the
+# page-level banners that repeated them (ours, and upstream's "Unlock ...").
+h = re.sub(r'  /\* ' + MARK + r' \*/\n  for \(const d of devs\) if \(d\.problem\).*?join\(" "\)\]\);\n',
+           '', h, count=1, flags=re.S)
+h = re.sub(r'  else for \(const d of devs\) \{\n[^\n]*\n[^\n]*an app needs re-signing[^\n]*\n  \}\n', '', h, count=1)
+index.write_text(h)
 
 print("Specific offline-iPhone errors and fix steps installed.")

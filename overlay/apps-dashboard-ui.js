@@ -303,6 +303,7 @@ function sideLoaderObservedAppIds(rows, udid) {
 
 function sideLoaderAppIdPanel(rows, udid) {
   const profiles = sideLoaderObservedAppIds(rows, udid);
+  if (!profiles.length) return "";
   const renewalWindow = 6 * 86400;
   const expiring = profiles.filter(profile => profile.expiry - S.now <= renewalWindow);
   const next = profiles.reduce((value, profile) => !value || profile.expiry < value ? profile.expiry : value, 0);
@@ -320,7 +321,7 @@ function sideLoaderAppIdPanel(rows, udid) {
       const remaining = signingDaysLeft(null, profile.expiry);
       const expiry = signingExpiryText(null, profile.expiry);
       return `<div class="sl-app-id-row"><code>${esc(profile.app_id)}</code><span>${esc(profile.app?.name || profile.bundle_id)}</span><strong>${esc(remaining)}</strong><small>${esc(expiry)}</small></div>`;
-    }).join("") || '<div class="sl-app-id-empty">No matching provisioning App IDs were reported by this iPhone.</div>'}</div>
+    }).join("")}</div>
   </details>`;
 }
 
@@ -425,21 +426,23 @@ function slPhoneSection(device, busy) {
     <div class="list sl-app-list">${rows.map(row=>{
       const canResign = Boolean(row.managed || row.sourceMatch);
       const button = canResign ? "Re-sign" : "Remove";
-      const disabled = busy || (!row.managed && !row.relatedManaged);
+      const disabled = busy;
       const target = row.managed?.targets?.find(t => t.udid === udid);
       const update = slAvailableUpdate(row);
       const latestSource = slLatestSource(row);
-      const deviceSigning = signingDaysLeft(target, row.signing_expiry);
-      const expiryText = signingExpiryText(target, row.signing_expiry);
+      // Apps another tool installed (AltStore, Xcode) have no SideLoader signature.
+      const foreign = !row.managed && !row.signing_expiry;
+      const deviceSigning = foreign ? "Not managed here" : signingDaysLeft(target, row.signing_expiry);
+      const expiryText = foreign ? "" : signingExpiryText(target, row.signing_expiry);
       const release = slVersionRelease(row.version, latestSource?.version === row.version ? latestSource.date : row.sourceMatch?.date);
       return `<div class="sl-app-entry" data-bundle="${esc(row.bundle_id)}">
-        <span class="sl-app-detail"><span class="sl-installed-main"><b>${esc(row.name)}</b><strong class="sl-signing-days">${esc(deviceSigning)}</strong></span><small>${esc(expiryText)}${release?" · "+esc(release):""}</small>
+        <span class="sl-app-detail"><span class="sl-installed-main"><b>${esc(row.name)}</b><strong class="sl-signing-days ${foreign?"foreign":""}">${esc(deviceSigning)}</strong></span><small>${esc([expiryText, release].filter(Boolean).join(" · "))}</small>
           ${update ? `<small class="sl-app-update-hint">Update: ${esc(slVersionRelease(update.version, update.date))}</small>` :
             latestSource ? `<small class="sl-app-source-hint">Latest: ${esc(slVersionRelease(latestSource.version, latestSource.date) || "Version unspecified")}</small>` : ""}
         </span>
         ${row.managed ? `<div class="sl-app-progress" data-progress="${esc(row.managed.bundle_id)}" hidden></div>` : ""}
         <span class="sl-app-actions">
-          <button type="button" class="cap ${row.installed?"":"solid"}" ${row.sourceMatch&&!row.managed?`data-device-source-action="${esc(row.sourceMatch.bundleIdentifier)}"`:`data-device-app-action="${esc(row.managed?.bundle_id || row.bundle_id)}"`} ${disabled?"disabled":""}>${button}</button>
+          <button type="button" class="cap ${!canResign?"sl-uninstall":row.installed?"":"solid"}" ${row.sourceMatch&&!row.managed?`data-device-source-action="${esc(row.sourceMatch.bundleIdentifier)}"`:`data-device-app-action="${esc(row.managed?.bundle_id || row.bundle_id)}"`} ${disabled?"disabled":""}>${button}</button>
           ${latestSource ? `<button type="button" class="cap ${update?"solid":"sl-update-action"}" data-device-app-reinstall="${esc(row.bundle_id)}" ${busy||sourceCatalogBusy?"disabled":""}>${slAppProgress(row.managed.bundle_id, udid)?"Updating…":update?`Update to ${esc(update.version)}`:"Reinstall latest"}</button>` : ""}
           ${canResign?`<button type="button" class="cap sl-uninstall" data-device-app-remove="${esc(row.bundle_id)}" ${busy?"disabled":""}>Uninstall</button>`:""}
         </span>
@@ -455,7 +458,7 @@ function slAwayPhone(device) {
     .map(t => t.signature?.expiry).filter(Boolean);
   const [cls, label] = devState(device);
   const line = `<b>${esc(device.name)}</b><small class="sl-phone ${cls}">${label}</small>
-    <small>${expiries.length ? `First app: ${esc(signingDaysLeft(null, Math.min(...expiries)))}` : "No signed apps"}</small>`;
+    <small>${expiries.length ? `First app: ${esc(signingDaysLeft(null, Math.min(...expiries)))}` : "No signed apps"}</small>${device.problem?.level === "error" ? '<small class="sl-away-error">Needs attention</small>' : ""}`;
   return device.problem ? `<details class="sl-phone-away" data-phone="${esc(device.udid)}" ${slAwayOpen.has(device.udid) ? "open" : ""}>
     <summary>${line}</summary>${slDeviceProblemCard(device, "")}</details>` : `<div class="sl-phone-away"><div>${line}</div></div>`;
 }

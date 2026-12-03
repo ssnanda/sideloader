@@ -26,7 +26,7 @@ class DeviceHintTests(unittest.TestCase):
             self.assertIn(f'"code": "{code}"', PATCH)
         self.assertIn('"command": "pgrep -x usbmuxd"', PATCH)
         self.assertIn('"command": "sudo pkill -9 -x usbmuxd"', PATCH)
-        self.assertIn('"ERROR" : "WARNING"', PATCH)
+        self.assertIn('"level": "error"', PATCH)
 
     def test_terminal_command_is_separate_and_copyable(self):
         ui = (ROOT / "overlay" / "apps-dashboard-ui.js").read_text()

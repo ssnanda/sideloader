@@ -57,6 +57,7 @@
 .sl-app-list .sl-installed-main{justify-content:space-between;gap:2px 12px}
 .sl-app-list .sl-installed-main b{font-size:19px;color:var(--tone)}
 .sl-app-list .sl-signing-days{font-size:17px;color:var(--green)}
+.sl-app-list .sl-signing-days.foreign{font-size:13px;font-weight:600;color:var(--label-2)}
 .sl-app-list .sl-app-actions{margin-top:auto;justify-content:flex-start}
 .sl-app-list .sl-app-actions>.cap{flex:1 1 auto;justify-content:center}
 
