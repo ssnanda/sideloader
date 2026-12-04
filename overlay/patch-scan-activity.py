@@ -92,7 +92,7 @@ def _sl_sa_scan(app, data):
     if pending:
         # The relay found these on the LAN and checks them every 10 s; give it one round.
         for d in pending:
-            _sl_sa_note(f"{d.get('name')}: found on Wi-Fi at {relay[d['udid'].lower()]['auto_host']}; "
+            _sl_sa_note(f"{d.get('name')}: found a LAN address at {relay[d['udid'].lower()]['auto_host']}; "
                         "waiting for the Mac relay to confirm")
         time.sleep(12)
         app.health.scan()
@@ -111,7 +111,7 @@ def _sl_sa_scan(app, data):
                     f"answering_host={row.get('reachable_host') or 'none'} "
                     f"fixed_route_in_use={bool(row.get('in_use'))}")
         if not d.get("live") and row.get("auto_host") and row.get("error"):
-            _sl_sa_note(f"{d.get('name')}: on Wi-Fi at {row['auto_host']}, but the Mac relay can't reach it: "
+            _sl_sa_note(f"{d.get('name')}: discovered/cached LAN address {row['auto_host']} did not answer: "
                         f"{row['error']}")
     known = {str(d.get("udid") or "").lower() for d in registered}
     for d in snapshot.get("devices") or []:

@@ -419,10 +419,11 @@ def load_static_devices(path: str) -> list[dict]:
 
 # host -> why the last lockdown probe failed (shown in host-devices.json and the relay log).
 PROBE_ERRORS: dict[str, str] = {}
-# errno 65 (EHOSTUNREACH) on a LAN address the Mac can otherwise reach: macOS Local Network
-# privacy is blocking this process (a LaunchAgent gets no prompt it can show).
-LOCAL_NETWORK_HINT = ("blocked by macOS Local Network privacy: System Settings > Privacy & Security > "
-                      "Local Network, turn on Python, then run: bin/lib/macos-relay.sh install")
+# errno 65 (EHOSTUNREACH) is ambiguous: the cached address may be stale because the phone left
+# Wi-Fi, or macOS Local Network privacy may be blocking this LaunchAgent without showing a prompt.
+LOCAL_NETWORK_HINT = ("LAN address has no route: the phone may be off Wi-Fi or the address may be stale; "
+                      "if it should be local, check System Settings > Privacy & Security > Local Network "
+                      "for Python, then run: bin/lib/macos-relay.sh install")
 
 
 def _probe_error(host: str, exc: BaseException) -> None:

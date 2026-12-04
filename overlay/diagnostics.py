@@ -1,5 +1,6 @@
 """Printable, privacy-filtered support report for SideLoader."""
 import datetime
+import ipaddress
 import re
 from . import config, store
 from .installed import enrich_apps
@@ -8,7 +9,16 @@ SENSITIVE_LINE = re.compile(r'(?:^\s*\d{6,8}\s*$|(?:verification|two.?factor|2fa
 UDID = re.compile(r'(?<![A-Za-z0-9])[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{12,60}(?![A-Za-z0-9])')
 EMAIL = re.compile(r'\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b')
 IP = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
-IPV6 = re.compile(r'(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[A-Za-z0-9._-]+)?(?![0-9A-Fa-f:])')
+IPV6_CANDIDATE = re.compile(r'(?<![0-9A-Za-z:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[A-Za-z0-9._-]+)?(?![0-9A-Za-z:])')
+
+
+def _scrub_ipv6(match):
+    value = match.group(0)
+    try:
+        address = ipaddress.ip_address(value.split('%', 1)[0])
+    except ValueError:
+        return value  # A clock time such as 19:01:43 is not an IPv6 address.
+    return '[IP_ADDRESS]' if address.version == 6 else value
 
 
 def scrub(line, secrets=()):
@@ -21,7 +31,7 @@ def scrub(line, secrets=()):
     line = EMAIL.sub('[APPLE_ID]', line)
     line = UDID.sub('[DEVICE_ID]', line)
     line = IP.sub('[IP_ADDRESS]', line)
-    line = IPV6.sub('[IP_ADDRESS]', line)
+    line = IPV6_CANDIDATE.sub(_scrub_ipv6, line)
     return line
 
 
