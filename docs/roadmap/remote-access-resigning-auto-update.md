@@ -22,7 +22,7 @@ Remote dashboard access and remote iPhone installation are separate capabilities
 | Background jobs | To review | Persistent |
 | Automatic refresh | In development | Scheduled |
 | Automatic app updates | Planned | Source-based |
-| Companion iOS app | Not required locally | Not allowed |
+| Companion iOS app | Not required locally | Only TapTether (already installed, no extra slot), as the on-device helper: ROADMAP.md §1b |
 
 ## Phase 1 — Remote connectivity
 

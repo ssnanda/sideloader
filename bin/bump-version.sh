@@ -76,30 +76,20 @@ choose_version() {
   local current="$1" base="$2" choice custom
   while true; do
     cat >&2 <<MENU
-Current local version: $current
+Version: $current
 Published-version baseline: $base
-
-Choose release type:
-  1) patch  ($(bump_version "$base" patch))
-  2) minor  ($(bump_version "$base" minor))
-  3) major  ($(bump_version "$base" major))
-  4) build  ($(bump_version "$current" build))
-  5) no bump (keep $current)
-  6) custom version
+  1. Patch (default)  ($(bump_version "$base" patch))
+  2. Minor            ($(bump_version "$base" minor))
+  3. Major            ($(bump_version "$base" major))
+  4. No bump (commit/push only)
 MENU
-    read -r -p 'Enter choice (1-6, default=1): ' choice || choice=''
+    read -r -p 'Choice [1]: ' choice || choice=''
     case "${choice:-1}" in
       1|patch|p) bump_version "$base" patch; return ;;
       2|minor|m) bump_version "$base" minor; return ;;
       3|major|M) bump_version "$base" major; return ;;
-      4|build|b) bump_version "$current" build; return ;;
-      5|none|no-bump|n) echo '__NO_BUMP__'; return ;;
-      6|custom|c)
-        read -r -p 'Enter version X.Y.Z+B: ' custom
-        validate_version "$custom"
-        echo "$custom"
-        return ;;
-      *) echo 'Choose 1-6.' >&2 ;;
+      4|none|no-bump|n) echo '__NO_BUMP__'; return ;;
+      *) echo 'Choose 1-4.' >&2 ;;
     esac
   done
 }

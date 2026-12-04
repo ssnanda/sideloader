@@ -47,6 +47,43 @@ Risks: stage B is the hardest (the tunnel carries raw packets, so the connection
 Python). iOS may pause NetBird in the background, so unattended renewals away from home won't
 always connect. Many sessions of work.
 
+## 1b. TapTether as the on-device helper (AltStore model) — active, started 2026-12-03
+
+Why: iOS refuses lockdown that arrives over NetBird, even through a LAN-looking forwarder
+(192.168.68.250 → S's NetBird IP, 2026-12-03: `connection closed without a lockdown reply`).
+So the install step moves onto the phone, and only signing stays remote.
+
+Split:
+
+| Part | Runs on | Path |
+|---|---|---|
+| Apple ID, signing, anisette, renewed provisioning profiles | Sideloop (Mac) | TapTether → Sideloop over NetBird, HTTPS `:38080` (already works) |
+| Install profiles (later IPAs) | TapTether helper → the phone's own lockdown | On the phone; nothing crosses NetBird |
+| Pairing record | Made once by the Mac over USB, stored in TapTether's keychain | One-time |
+
+Decisions: TapTether is already installed, so the helper costs no extra app slot (this replaces
+the "no companion app" rule for TapTether only). Protocol code is native: no SideStore/minimuxer code.
+
+Blockers to clear first (spike):
+- iOS may not let an app reach its own lockdown directly. SideStore needs a loopback VPN for it,
+  and a free Apple ID can't add a VPN (Network Extension) to TapTether.
+- iOS runs one VPN at a time and NetBird is it. A fallback is fetching profiles over NetBird first,
+  then installing with NetBird off.
+
+Checklist:
+1. [x] Plan recorded here.
+2. [ ] Spike: TapTether debug screen probes the phone's own lockdown (`QueryType`) at 127.0.0.1,
+   its NetBird IP and its own LAN/cellular IP.
+3. [ ] Run the spike on S: cellular, NetBird on; then Wi-Fi (user).
+4. [ ] Go/no-go. No-go: stop here; renewals queue until the phone is home (Phase 4).
+5. [ ] Sideloop: export the device pairing record to TapTether (over USB/LAN only, authenticated).
+6. [ ] TapTether: lockdown session with the pairing record (TLS, StartService).
+7. [ ] Sideloop: API that issues renewed profiles for a device without installing them.
+8. [ ] TapTether: install those profiles through misagent (profile-only renewal).
+9. [ ] Renewal order: TapTether's own profile first, so the helper never expires.
+10. [ ] Full IPA install (AFC + installation_proxy), later.
+11. [ ] README and docs/roadmap updated with results.
+
 ## 2. Long term: run Sideloop on OpenShift or a Linux box
 
 Goal: the Mac stops being required.
