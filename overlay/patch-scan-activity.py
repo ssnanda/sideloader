@@ -71,6 +71,18 @@ def _sl_sa_scan(app, data):
         time.sleep(0.5)
     app.health.scan()
     status = _sl_ra_status() if "_sl_ra_status" in globals() else None
+    netbird = (status or {}).get("netbird") or {}
+    peers = netbird.get("peers") or []
+    _sl_sa_note("NetBird: state=" + str(netbird.get("state") or "unavailable") +
+                " management=" + ("connected" if netbird.get("management_connected") else "disconnected") +
+                " local_ip=" + str(netbird.get("ip") or "none") +
+                " peers=" + str(len(peers)))
+    for peer in peers:
+        _sl_sa_note("NetBird peer: name=" + str(peer.get("name") or "unnamed") +
+                    " ip=" + str(peer.get("ip") or "none") +
+                    " status=" + str(peer.get("status") or "unknown") +
+                    " connected=" + str(bool(peer.get("connected"))) +
+                    " path=" + str(peer.get("connection") or "none"))
     relay = {str(r.get("udid") or "").lower(): r for r in (status or {}).get("static") or []
              if isinstance(r, dict)}
     state = app.state()
@@ -92,6 +104,12 @@ def _sl_sa_scan(app, data):
     for d in registered:
         _sl_sa_note(_sl_sa_line(d))
         row = relay.get(d["udid"].lower()) or {}
+        _sl_sa_note(f"{d.get('name')}: route details: mac_listed={bool(d.get('live'))} "
+                    f"apple_service_reachable={bool((d.get('live') or {}).get('reachable'))} "
+                    f"configured_hosts={len(row.get('hosts') or [])} "
+                    f"discovered_host={row.get('auto_host') or 'none'} "
+                    f"answering_host={row.get('reachable_host') or 'none'} "
+                    f"fixed_route_in_use={bool(row.get('in_use'))}")
         if not d.get("live") and row.get("auto_host") and row.get("error"):
             _sl_sa_note(f"{d.get('name')}: on Wi-Fi at {row['auto_host']}, but the Mac relay can't reach it: "
                         f"{row['error']}")

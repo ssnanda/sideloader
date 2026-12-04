@@ -7,6 +7,8 @@ Ground rules for everything below:
 - No new third-party code or services. Ideas may be borrowed and reimplemented.
 - Same-network and USB installs use iOS lockdown (port 62078). iOS refuses lockdown over a VPN
   (tested on S over NetBird, 2026-12-03), so installing away from home needs iOS 17+ remote pairing.
+- [x] Diagnostics include per-device route attempts and NetBird peer state; clearing old logs is a
+  single explicit action with no confirmation screen while active-job and path safety checks remain.
 
 ## 1. Remote installs over NetBird (iOS 17+ remote pairing) — parked, test later
 

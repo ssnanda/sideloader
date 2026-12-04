@@ -27,6 +27,7 @@ class DiagnosticTests(unittest.TestCase):
         self.assertNotIn('00008160-00052C6E1821400A', out)
         self.assertNotIn('192.168.1.4', out)
         self.assertIn('[DEVICE_ID]', out)
+        self.assertEqual(mod.scrub('route fe80::1234:abcd%en0'), 'route [IP_ADDRESS]')
 
     def test_error_preserved(self):
         self.assertIn('-80046', mod.scrub('Alert: This action cannot be completed (-80046)'))

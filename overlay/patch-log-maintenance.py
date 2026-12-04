@@ -25,14 +25,22 @@ if 'from . import log_maintenance' not in s:
         "from . import retry_guard\nfrom .account import verification, save_account",
         "from . import retry_guard\nfrom . import log_maintenance\nfrom .account import verification, save_account",
         "server import")
-if '    def clear_activity_logs(self, data):' not in s:
+old_server_handler = (
+    "    def clear_activity_logs(self, data):\n"
+    "        if data.get('acknowledge') is not True:\n"
+    "            raise ValueError('Please confirm clearing the old Activity logs.')\n"
+    "        return log_maintenance.clear_history(self)\n\n"
+)
+new_server_handler = (
+    "    def clear_activity_logs(self, data):\n"
+    "        return log_maintenance.clear_history(self)\n\n"
+)
+if old_server_handler in s:
+    s = s.replace(old_server_handler, new_server_handler, 1)
+elif new_server_handler not in s:
     s = replace(s,
         "    def signing_resume(self, data):",
-        "    def clear_activity_logs(self, data):\n"
-        "        if data.get('acknowledge') is not True:\n"
-        "            raise ValueError('Please confirm clearing the old Activity logs.')\n"
-        "        return log_maintenance.clear_history(self)\n\n"
-        "    def signing_resume(self, data):",
+        new_server_handler + "    def signing_resume(self, data):",
         "clear handler")
 if '"/api/logs/clear": self.clear_activity_logs' not in s:
     s = replace(s,
@@ -48,16 +56,27 @@ h = replace(h,
     '<button class="cell action" type="button" id="sideloader-clear-logs" style="color:var(--red)">Clear old logs</button>'
     '<pre class="logs" id="logs">',
     "Activity delete button")
-h = replace(h,
-    '  on("reload", "onclick", loadLogs);',
-    '''  on("reload", "onclick", loadLogs);
-  on("sideloader-clear-logs", "onclick", () => {
+old_ui_handler = '''  on("sideloader-clear-logs", "onclick", () => {
     if (!window.confirm("Permanently delete old Activity/signing logs and completed job output? This cannot be undone. Saved IPAs, device pairing, Apple Account settings and the signing safety lock will NOT be deleted. Cannot clear during an active job.")) return;
     act(async () => {
       await api("/api/logs/clear", {json:{acknowledge:true}});
       await loadLogs();
     }, "Old Activity logs deleted. Signing lock preserved.");
-  });''',
+  });'''
+new_ui_handler = '''  on("sideloader-clear-logs", "onclick", () => act(async () => {
+      await api("/api/logs/clear", {json:{}});
+      await loadLogs();
+    }, "Old Activity logs deleted. Signing lock preserved."));'''
+if old_ui_handler in h:
+    h = h.replace(old_ui_handler, new_ui_handler, 1)
+elif new_ui_handler not in h:
+    h = replace(h,
+    '  on("reload", "onclick", loadLogs);',
+    '''  on("reload", "onclick", loadLogs);
+  on("sideloader-clear-logs", "onclick", () => act(async () => {
+      await api("/api/logs/clear", {json:{}});
+      await loadLogs();
+    }, "Old Activity logs deleted. Signing lock preserved."));''',
     "button event")
 
 # Validate all anchors before writing ANY files: a failed migration does not

@@ -226,7 +226,7 @@ async function slClearLogs(){
   if(slFlowBusy)return;
   slFlowBusy=true;render();
   try{
-    await api("/api/logs/clear",{json:{acknowledge:true}});
+    await api("/api/logs/clear",{json:{}});
     slFlowBusy=false;slScreen("message",{title:"Logs cleared",message:"Old Activity logs were deleted. The signing safety lock and saved apps were preserved.",screenView:"activity"});
   }catch(e){slFlowBusy=false;slFlowError=e.message;render();}
 }
@@ -288,5 +288,5 @@ function slWireScreen(){
     }catch(e){slMessage("IPA import failed",e.message);}
   });
   on("sideloader-remove-account","onclick",()=>slScreen("account"));
-  on("sideloader-clear-logs","onclick",()=>slScreen("logs",{screenView:"activity"}));
+  on("sideloader-clear-logs","onclick",slClearLogs);
 }

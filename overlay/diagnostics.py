@@ -8,6 +8,7 @@ SENSITIVE_LINE = re.compile(r'(?:^\s*\d{6,8}\s*$|(?:verification|two.?factor|2fa
 UDID = re.compile(r'(?<![A-Za-z0-9])[0-9A-Fa-f]{8}-[0-9A-Fa-f-]{12,60}(?![A-Za-z0-9])')
 EMAIL = re.compile(r'\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b')
 IP = re.compile(r'\b(?:\d{1,3}\.){3}\d{1,3}\b')
+IPV6 = re.compile(r'(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{0,4}:){2,7}[0-9A-Fa-f]{0,4}(?:%[A-Za-z0-9._-]+)?(?![0-9A-Fa-f:])')
 
 
 def scrub(line, secrets=()):
@@ -20,6 +21,7 @@ def scrub(line, secrets=()):
     line = EMAIL.sub('[APPLE_ID]', line)
     line = UDID.sub('[DEVICE_ID]', line)
     line = IP.sub('[IP_ADDRESS]', line)
+    line = IPV6.sub('[IP_ADDRESS]', line)
     return line
 
 
@@ -37,8 +39,39 @@ def report(app):
         'Signing safety: blocked=' + str(bool(state.get('signing_guard', {}).get('blocked'))) +
             ' code=' + str(state.get('signing_guard', {}).get('code', 'none')) +
             ' reason=' + str(state.get('signing_guard', {}).get('reason', 'none')),
-        '', 'App inventory:',
+        '', 'Device connectivity:',
     ]
+    remote = state.get('remote_access') or {}
+    remote_devices = {str(d.get('udid') or '').lower(): d for d in remote.get('devices') or []
+                      if isinstance(d, dict)}
+    for device in state.get('registered') or []:
+        live = device.get('live') or {}
+        connection = device.get('connection') or {}
+        route = connection.get('type') or 'none'
+        if connection.get('address'):
+            route += ' ' + str(connection['address'])
+        detail = remote_devices.get(str(device.get('udid') or '').lower()) or {}
+        lines.append(scrub(
+            '- device=' + str(device.get('name') or device.get('udid') or 'unknown') +
+            ' listed=' + str(bool(device.get('live'))) +
+            ' reachable=' + str(bool(live.get('reachable'))) +
+            ' route=' + route +
+            ' configured_hosts=' + str(len(detail.get('hosts') or [])) +
+            ' discovered_host=' + str(detail.get('auto_host') or 'none') +
+            ' answering_host=' + str(detail.get('reachable_host') or 'none') +
+            ' fixed_route_in_use=' + str(bool(detail.get('via_fixed'))), secrets))
+    netbird = remote.get('netbird') or {}
+    lines += ['', 'NetBird: state=' + str(netbird.get('state') or 'unavailable') +
+              ' management_connected=' + str(bool(netbird.get('management_connected'))) +
+              ' peer_count=' + str(len(netbird.get('peers') or []))]
+    for peer in netbird.get('peers') or []:
+        lines.append(scrub(
+            '- peer=' + str(peer.get('name') or 'unnamed') +
+            ' ip=' + str(peer.get('ip') or 'none') +
+            ' status=' + str(peer.get('status') or 'unknown') +
+            ' connected=' + str(bool(peer.get('connected'))) +
+            ' path=' + str(peer.get('connection') or 'none'), secrets))
+    lines += ['', 'App inventory:']
     for entry in state['apps']:
         lines.append('- ' + scrub(entry['name'], secrets) + ' (' + scrub(entry['bundle_id'], secrets) + ')')
         for target in entry.get('targets', []):
@@ -48,9 +81,9 @@ def report(app):
             lines.append('  device=' + scrub(target['name'], secrets) + ' installed=' + install +
                          ' cached_profile_expiry=' + str(sign.get('expiry') or 'none') +
                          ' last_result=' + str(last.get('result', 'none')))
-    lines += ['', 'Latest signing log (last 250 lines):']
+    lines += ['', 'Latest Activity/signing log (last 500 lines):']
     try:
-        raw = (config.STATE / 'refresh.log').read_text(errors='replace').splitlines()[-250:]
+        raw = (config.STATE / 'refresh.log').read_text(errors='replace').splitlines()[-500:]
     except OSError:
         raw = []
     if not raw:
@@ -62,7 +95,7 @@ def report(app):
     for job_name, job in (('Manual job', app.jobs.current), ('Automatic job', app.jobs.auto)):
         if job:
             lines += ['', job_name + ': ' + scrub(job.title, secrets)]
-            for ln in job.view(0).get('lines', [])[-120:]:
+            for ln in job.view(0).get('lines', [])[-200:]:
                 clean = scrub(ln, secrets)
                 if clean != '[sensitive signing output omitted]':
                     lines.append(clean)
