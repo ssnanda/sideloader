@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import plistlib
 import socket
 import socketserver
@@ -280,7 +281,7 @@ class LanDiscoveryTests(unittest.TestCase):
                                          probe=lambda h: h == "192.168.20.80", discovery=lan)
             static.refresh()
             self.assertEqual(static.view(), [{"udid": self.UDID, "hosts": [], "auto_host": "192.168.20.80", "error": None,
-                                              "reachable_host": "192.168.20.80", "in_use": True}])
+                                              "errors": {}, "reachable_host": "192.168.20.80", "in_use": True}])
             static.listed = {self.UDID.lower()}
             static.refresh()
             self.assertIsNone(static.view(static.listed)[0]["reachable_host"])
@@ -297,4 +298,27 @@ class LanDiscoveryTests(unittest.TestCase):
             static = RELAY.StaticDevices(str(Path(tmp) / "none.json"), probe=lambda h: False, discovery=lan)
             static.refresh()
             self.assertIn("Local Network", static.view()[0]["error"])
+        RELAY.PROBE_ERRORS.clear()
+
+    def test_errors_are_reported_per_address(self):
+        # A fixed IP is tried before a discovered one; each failure must stay with its own address.
+        RELAY.PROBE_ERRORS.clear()
+        lan = RELAY.LanDiscovery(macs=lambda: {"74:d5:e8:5c:66:f0": self.UDID},
+                                 table=lambda: {"74:d5:e8:5c:66:f0": ["192.168.20.80"]})
+
+        def probe(host):
+            RELAY._probe_error(host, OSError(61 if host == "192.168.68.250" else 65, "x"))
+            return False
+
+        with tempfile.TemporaryDirectory() as tmp:
+            typed = Path(tmp) / "typed.json"
+            typed.write_text(json.dumps({"devices": [{"udid": self.UDID, "hosts": ["192.168.68.250"]}]}))
+            static = RELAY.StaticDevices(str(typed), probe=probe, discovery=lan)
+            static.refresh()
+            row = static.view()[0]
+            self.assertEqual(row["hosts"], ["192.168.68.250"])
+            self.assertEqual(row["auto_host"], "192.168.20.80")
+            self.assertEqual(set(row["errors"]), {"192.168.68.250", "192.168.20.80"})
+            self.assertIn("61", row["errors"]["192.168.68.250"])
+            self.assertIn("65", row["errors"]["192.168.20.80"])
         RELAY.PROBE_ERRORS.clear()

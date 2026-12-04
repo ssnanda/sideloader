@@ -110,9 +110,15 @@ def _sl_sa_scan(app, data):
                     f"discovered_host={row.get('auto_host') or 'none'} "
                     f"answering_host={row.get('reachable_host') or 'none'} "
                     f"fixed_route_in_use={bool(row.get('in_use'))}")
-        if not d.get("live") and row.get("auto_host") and row.get("error"):
-            _sl_sa_note(f"{d.get('name')}: discovered/cached LAN address {row['auto_host']} did not answer: "
-                        f"{row['error']}")
+        if not d.get("live"):
+            errors = row.get("errors")
+            if not isinstance(errors, dict):  # older relay: one error, first address tried
+                tried = (row.get("hosts") or []) + ([row["auto_host"]] if row.get("auto_host") else [])
+                errors = {tried[0]: row["error"]} if tried and row.get("error") else {}
+            fixed = set(row.get("hosts") or [])
+            for host, error in errors.items():
+                kind = "fixed IP" if host in fixed else "discovered/cached LAN address"
+                _sl_sa_note(f"{d.get('name')}: {kind} {host} did not answer: {error}")
     known = {str(d.get("udid") or "").lower() for d in registered}
     for d in snapshot.get("devices") or []:
         if str(d.get("udid") or "").lower() not in known:

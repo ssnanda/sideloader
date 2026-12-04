@@ -268,7 +268,7 @@ class DiscoveryTests(unittest.TestCase):
             static = RELAY.StaticDevices(str(empty), probe=lambda h: True, discovery=discovery)
             static.refresh()
             self.assertEqual(static.view(), [{"udid": UDID, "hosts": [], "auto_host": "100.106.194.227", "error": None,
-                                              "reachable_host": "100.106.194.227", "in_use": True}])
+                                              "errors": {}, "reachable_host": "100.106.194.227", "in_use": True}])
             typed = Path(folder) / "typed.json"
             typed.write_text(json.dumps({"devices": [{"udid": UDID, "hosts": ["192.168.1.50"]}]}))
             static = RELAY.StaticDevices(str(typed), probe=lambda h: True, discovery=discovery)

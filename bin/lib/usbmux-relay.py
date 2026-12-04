@@ -572,7 +572,11 @@ class StaticDevices(threading.Thread):
                 tried = [h for h in d["hosts"] if h in PROBE_ERRORS]
                 skipped = d["udid"].lower() in listed  # macOS serves it; not probed
                 error = None if host or skipped else (PROBE_ERRORS[tried[0]] if tried else None)
+                # Per-address errors, so a failure is reported against the address that failed
+                # ("error" alone is the first tried, which is a fixed IP before a discovered one).
+                errors = {} if host or skipped else {h: PROBE_ERRORS[h] for h in tried}
                 rows.append({"udid": d["udid"], "hosts": manual, "auto_host": auto, "error": error,
+                             "errors": errors,
                              "reachable_host": host,
                              "in_use": host is not None and d["udid"].lower() not in listed})
             return rows
