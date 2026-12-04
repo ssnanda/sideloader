@@ -74,11 +74,16 @@ Checklist:
 1. [x] Plan recorded here.
 2. [ ] Spike: TapTether debug screen probes the phone's own lockdown (`QueryType`) at 127.0.0.1,
    its NetBird IP and its own LAN/cellular IP.
-3. [ ] Run the spike on S: cellular, NetBird on; then Wi-Fi (user).
-   - 2026-12-03 run 1 (port 62078, every own address incl. loopback, NetBird, cellular, Wi-Fi):
-     all `Operation not permitted` in 0 ms, so the iOS sandbox blocks the connect before any packet.
-     Pending: another port (is it 62078-specific?) and 62078 to a non-local address (Mac NetBird IP).
-4. [ ] Go/no-go. No-go: stop here; renewals queue until the phone is home (Phase 4).
+3. [x] Run the spike on S (2026-12-03, NetBird on):
+   - TapTether → any of the phone's own addresses on 62078 (loopback, Wi-Fi, cellular, NetBird):
+     `Operation not permitted` in 0 ms. The iOS sandbox blocks the connect; no packet is sent.
+   - TapTether → a non-local address on 62078 is allowed. Via the Mac (100.106.150.135:62078
+     forwarded back to S's NetBird IP): TCP connects, then lockdown resets the request (0 B reply).
+   - So lockdown answers only on the local network or through an on-phone loopback VPN (SideStore's
+     method). NetBird can't be that VPN, and iOS runs one VPN at a time.
+4. [ ] Go/no-go (user decision). Spike says no-go for the helper over NetBird. Only variant left:
+   fetch profiles over NetBird, then switch to a loopback VPN app to install (manual VPN switch,
+   and the VPN app is third-party). Otherwise renewals queue until the phone is home (Phase 4).
 5. [ ] Sideloop: export the device pairing record to TapTether (over USB/LAN only, authenticated).
 6. [ ] TapTether: lockdown session with the pairing record (TLS, StartService).
 7. [ ] Sideloop: API that issues renewed profiles for a device without installing them.
