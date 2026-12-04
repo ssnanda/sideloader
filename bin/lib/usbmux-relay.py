@@ -447,6 +447,8 @@ def lockdown_reachable(host: str, port: int = LOCKDOWN_PORT, timeout: float = PR
             head = _recv_exact(sock, 4)
             length = struct.unpack(">I", head)[0] if len(head) == 4 else 0
             if not 0 < length <= 65536:
+                # Accepted, then closed with no reply (e.g. a forwarder whose far end refused).
+                _probe_error(host, ConnectionError("connection closed without a lockdown reply"))
                 return False
             reply = plistlib.loads(_recv_exact(sock, length))
     except (OSError, ValueError, struct.error, plistlib.InvalidFileException) as exc:
@@ -455,6 +457,8 @@ def lockdown_reachable(host: str, port: int = LOCKDOWN_PORT, timeout: float = PR
     ok = isinstance(reply, dict) and reply.get("Type") == "com.apple.mobile.lockdown"
     if ok:
         PROBE_ERRORS.pop(host, None)
+    else:
+        _probe_error(host, ValueError("reply is not from iOS lockdown"))
     return ok
 
 

@@ -307,9 +307,15 @@ class ConnectionTypeTests(unittest.TestCase):
             server.daemon_threads = True
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
+                RELAY.PROBE_ERRORS.clear()
                 self.assertEqual(RELAY.lockdown_reachable("127.0.0.1", server.server_address[1], timeout=2),
                                  expected)
+                if expected:
+                    self.assertNotIn("127.0.0.1", RELAY.PROBE_ERRORS)
+                else:  # a silent close must still be reported against the address
+                    self.assertIn("without a lockdown reply", RELAY.PROBE_ERRORS["127.0.0.1"])
             finally:
+                RELAY.PROBE_ERRORS.clear()
                 server.shutdown()
                 server.server_close()
 
