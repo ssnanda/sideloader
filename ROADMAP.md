@@ -75,6 +75,9 @@ Checklist:
 2. [ ] Spike: TapTether debug screen probes the phone's own lockdown (`QueryType`) at 127.0.0.1,
    its NetBird IP and its own LAN/cellular IP.
 3. [ ] Run the spike on S: cellular, NetBird on; then Wi-Fi (user).
+   - 2026-12-03 run 1 (port 62078, every own address incl. loopback, NetBird, cellular, Wi-Fi):
+     all `Operation not permitted` in 0 ms, so the iOS sandbox blocks the connect before any packet.
+     Pending: another port (is it 62078-specific?) and 62078 to a non-local address (Mac NetBird IP).
 4. [ ] Go/no-go. No-go: stop here; renewals queue until the phone is home (Phase 4).
 5. [ ] Sideloop: export the device pairing record to TapTether (over USB/LAN only, authenticated).
 6. [ ] TapTether: lockdown session with the pairing record (TLS, StartService).
