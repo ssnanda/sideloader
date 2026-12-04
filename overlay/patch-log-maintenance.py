@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Add protected, explicit Clear old logs action to Activity (repeatable)."""
 from pathlib import Path
+import re
 import sys
 
 if len(sys.argv) != 3:
@@ -25,29 +26,31 @@ if 'from . import log_maintenance' not in s:
         "from . import retry_guard\nfrom .account import verification, save_account",
         "from . import retry_guard\nfrom . import log_maintenance\nfrom .account import verification, save_account",
         "server import")
-old_server_handler = (
-    "    def clear_activity_logs(self, data):\n"
-    "        if data.get('acknowledge') is not True:\n"
-    "            raise ValueError('Please confirm clearing the old Activity logs.')\n"
-    "        return log_maintenance.clear_history(self)\n\n"
-)
 new_server_handler = (
     "    def clear_activity_logs(self, data):\n"
     "        return log_maintenance.clear_history(self)\n\n"
 )
-if old_server_handler in s:
-    s = s.replace(old_server_handler, new_server_handler, 1)
-elif new_server_handler not in s:
-    s = replace(s,
-        "    def signing_resume(self, data):",
-        new_server_handler + "    def signing_resume(self, data):",
-        "clear handler")
-if '"/api/logs/clear": self.clear_activity_logs' not in s:
-    s = replace(s,
-        '            "/api/signing/resume": self.signing_resume,',
-        '            "/api/signing/resume": self.signing_resume,\n'
-        '            "/api/logs/clear": self.clear_activity_logs,',
-        "protected POST route")
+# Persistent build checkouts may contain old or duplicated copies from prior patch versions.
+# Remove every generated copy, then add exactly one canonical handler and route.
+s = re.sub(
+    r"    def clear_activity_logs\(self, data\):\n(?:        [^\n]*\n)+\n",
+    "",
+    s,
+)
+method_anchor = "    def signing_resume(self, data):"
+method_at = s.find(method_anchor)
+if method_at < 0:
+    sys.exit("Clear logs patch clear handler: signing_resume anchor not found")
+s = s[:method_at] + new_server_handler + s[method_at:]
+
+route_line = '            "/api/logs/clear": self.clear_activity_logs,\n'
+s = s.replace(route_line, "")
+route_anchor = '            "/api/signing/resume": self.signing_resume,\n'
+route_at = s.find(route_anchor)
+if route_at < 0:
+    sys.exit("Clear logs patch protected POST route: signing resume route not found")
+route_at += len(route_anchor)
+s = s[:route_at] + route_line + s[route_at:]
 
 h = index.read_text()
 h = replace(h,

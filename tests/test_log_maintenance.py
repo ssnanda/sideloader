@@ -156,6 +156,32 @@ function wire() {
         result=subprocess.run(['node','--check'],input=js,text=True,capture_output=True)
         self.assertEqual(result.returncode,0,result.stderr)
 
+    def test_repeat_build_repairs_old_and_duplicate_server_handlers(self):
+        root,pkg = self.make_files()
+        first = self.run_patch(root)
+        self.assertEqual(first.returncode,0,first.stdout+first.stderr)
+        server = pkg/'server.py'
+        source = server.read_text()
+        current = '''    def clear_activity_logs(self, data):
+        return log_maintenance.clear_history(self)
+
+'''
+        old = '''    def clear_activity_logs(self, data):
+        if data.get('acknowledge') is not True:
+            raise ValueError('Please confirm clearing the old Activity logs.')
+        return log_maintenance.clear_history(self)
+
+'''
+        route = '            "/api/logs/clear": self.clear_activity_logs,\n'
+        server.write_text(source.replace(current, current + old + current, 1)
+                           .replace(route, route + route, 1))
+        repaired = self.run_patch(root)
+        self.assertEqual(repaired.returncode,0,repaired.stdout+repaired.stderr)
+        result = server.read_text()
+        self.assertEqual(result.count('def clear_activity_logs(self, data):'),1)
+        self.assertEqual(result.count('"/api/logs/clear": self.clear_activity_logs'),1)
+        self.assertNotIn('Please confirm clearing',result)
+
     def test_unknown_markup_fails_without_modifying_server(self):
         root,pkg=self.make_files()
         h=(pkg/'index.html')
