@@ -227,7 +227,7 @@ async function slClearLogs(){
   slFlowBusy=true;render();
   try{
     await api("/api/logs/clear",{json:{}});
-    slFlowBusy=false;slScreen("message",{title:"Logs cleared",message:"Old Activity logs were deleted. The signing safety lock and saved apps were preserved.",screenView:"activity"});
+    slFlowBusy=false;slFlow=null;slRailOpen=true;lastPage=null;render();await loadLogs();
   }catch(e){slFlowBusy=false;slFlowError=e.message;render();}
 }
 async function slVerifyCode(e){

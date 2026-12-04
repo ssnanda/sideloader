@@ -110,6 +110,8 @@ class ScreenFlowTests(unittest.TestCase):
         self.assertIn('on("sideloader-clear-logs","onclick"', flow)
         self.assertIn('on("sideloader-clear-logs","onclick",slClearLogs)', flow)
         self.assertNotIn('slScreen("logs",{screenView:"activity"})', flow)
+        self.assertNotIn('title:"Logs cleared"', flow)
+        self.assertIn('slFlow=null;slRailOpen=true;lastPage=null;render();await loadLogs()', flow)
         self.assertIn('function slActivityRail()', flow)
         self.assertIn('slRailOpen=true', flow)
         self.assertIn('sourceConfirm(', sources)
